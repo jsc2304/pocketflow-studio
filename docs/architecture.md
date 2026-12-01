@@ -1122,6 +1122,15 @@ or malformed JSON. Preserve existing data on decode/migration errors. Schema
 changes need a deliberate migration or decoding defaults plus a check using an
 older saved file.
 
+`MeetingStore` keeps one `<meeting id>.json` per meeting (`Meetings/`, and
+`Transcriptions/` for media transcripts) and accepts a file only under its own
+id, so sync conflict copies are reported, never loaded as a second meeting.
+`MeetingModel` and `TranscriptionModel` watch their folder with
+`DirectoryWatcher` and merge a fresh load through `MeetingStore.merge`: meetings
+that are recording, transcribing, waiting to save or failed to save stay as they
+are in memory, everything else follows the disk. This lets a user-run folder
+sync keep meetings on several Macs; the app itself transfers nothing.
+
 Raw audio is temporary; persisted history is text and metadata. History being
 disabled does not by itself imply previously saved history was erased. Keep
 deletion an explicit action. Model files are managed separately from history.

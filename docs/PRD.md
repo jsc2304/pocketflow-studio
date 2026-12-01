@@ -1,5 +1,5 @@
 # PocketFlow Studio
-Guardrails version: 8 · Last gate run: never · State: released
+Guardrails version: 11 · Last gate run: never · State: released
 
 ## Purpose and users
 
@@ -15,7 +15,7 @@ The desktop app runs on the user's Mac. Its optional meeting connector uses a lo
 
 ## Data
 
-Settings, vocabulary, meeting notes and dictation history live in the user's Application Support directory. API connection keys use macOS Keychain. The [README](../README.md#privacy) describes optional external processing. No cross-device transfer has been implemented.
+Settings, vocabulary, meeting notes and dictation history live in the user's Application Support directory. API connection keys use macOS Keychain. The [README](../README.md#privacy) describes optional external processing. The app transfers nothing between devices itself. Meeting notes and media transcripts are one JSON file per meeting in `Meetings/` and `Transcriptions/`, so a folder sync tool the user runs (for example Syncthing between their own Macs) can keep them on several Macs. The app reloads both folders when files change, keeps meetings it is recording or saving as they are in memory, and leaves sync conflict copies untouched and reported. Settings, history, `Voices.json` and `ask.json` are not meant to be synced.
 
 ## AI usage
 
@@ -40,7 +40,7 @@ The fork has no published Studio update feed yet. A signed installer and install
 | G5 Rate limits and budgets | | open | | |
 | G6 AI | | open | | |
 | G7 Exposure | | open | | |
-| G8 Data | yes | open | Privacy and storage documented in README. Cross-device restore exercise pending. | 20.11.2026 |
+| G8 Data | yes | open | Privacy and storage documented in README, including which folders a sync tool may replicate. Automated tests cover conflict copies, merge and folder watching. Exercise with two Macs pending. | 01.12.2026 |
 | G9 Dependencies | | open | | |
 | G10 Public repository | | open | | |
 | G11 Version | yes | done | About reads the packaged version. VERSION and CHANGELOG.md are tracked. | 20.11.2026 |

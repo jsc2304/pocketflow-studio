@@ -33,6 +33,7 @@ If paste can't safely reach the app, the text is copied to your clipboard instea
 ## Privacy
 
 - Settings, vocabulary and history are stored locally in `~/Library/Application Support/PocketFlow Studio/` (not encrypted). History can be turned off.
+- Meeting notes and transcripts are one file per meeting in `Meetings/` and `Transcriptions/`. PocketFlow Studio does not sync them itself; to have them on several Macs, sync those two folders with a tool you control, such as Syncthing. New and changed meetings appear without a restart. A sync conflict copy is reported and left untouched.
 - Built-in models use the network only when you download one. PocketFlow Studio never falls back to a cloud provider on its own.
 - API keys are stored in the macOS Keychain. With an API connection, your audio goes to that provider.
 - Codex subscription transcription uses an unofficial ChatGPT endpoint. See [setup](docs/codex-subscription.md).

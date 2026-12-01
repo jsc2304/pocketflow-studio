@@ -9,6 +9,9 @@ PocketFlow Studio is based on BetterWispr. Earlier entries describe the upstream
 ### Added
 - PocketFlow Studio for macOS. A recognized call can finish its recording after twelve seconds without input or output from the call app. Choose Keep recording in the meeting note to continue.
 
+### Changed
+- Meeting notes and media transcripts that appear, change or disappear on disk show up without restarting, so the `Meetings` and `Transcriptions` folders can be synced between Macs with a tool such as Syncthing. A meeting being recorded or saved keeps its in-memory version. A sync conflict copy (`<id>.sync-conflict-….json`) is no longer shown or listed by the meeting connector as a second meeting; it is reported with the unreadable files and left untouched.
+
 ### Fixed
 - Offer the notetaker when a Teams call starts even if Core Audio only announces a change in general audio activity. BetterWispr checks that the app is using the microphone before offering to take notes.
 - Detect Google Meet calls whose browser window title uses a nonbreaking space in "Google Meet". Meeting detection now treats Unicode whitespace as ordinary spaces when matching window titles.

@@ -85,6 +85,9 @@ final class MeetingModel {
     @ObservationIgnored private var startedAt = Date()
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var saves: [UUID: Task<Void, Never>] = [:]
+    /// Meetings whose last save failed; a reload from disk must not replace them.
+    @ObservationIgnored private var unsaved: Set<UUID> = []
+    @ObservationIgnored private var watcher: DirectoryWatcher?
     @ObservationIgnored private var heard: (me: Bool, them: Bool) = (false, false)
     @ObservationIgnored private var levelsShownAt = ContinuousClock.now
 
@@ -107,6 +110,7 @@ final class MeetingModel {
             let unreadable = L10n.tr("%@ couldn’t be read and was left untouched, so new questions about all meetings won’t be saved.", String(askStore.url.path))
             message = [message, unreadable].compactMap { $0 }.joined(separator: " ")
         }
+        if store == nil { watcher = DirectoryWatcher(directory: self.store.directory) { [weak self] in self?.reloadFromDisk() } }
         recorder.onChunk = { [weak self] in self?.enqueue($0) }
         recorder.onLevels = { [weak self] in self?.receive($0) }
         recorder.onMicrophone = { [weak self] in self?.microphone = $0 }
@@ -526,7 +530,13 @@ final class MeetingModel {
     func saveNow(_ id: UUID) {
         saves.removeValue(forKey: id)?.cancel()
         guard let meeting = meeting(id) else { return }
-        do { try store.save(meeting) } catch { message = L10n.tr("This meeting couldn’t be saved. %@", String(error.localizedDescription)) }
+        do {
+            try store.save(meeting)
+            unsaved.remove(id)
+        } catch {
+            unsaved.insert(id)
+            message = L10n.tr("This meeting couldn’t be saved. %@", String(error.localizedDescription))
+        }
         rememberNamedVoices(in: meeting)
     }
 
@@ -597,6 +607,13 @@ final class MeetingModel {
 
     private func voicesError(_ error: any Error) -> String {
         L10n.tr("Remembered voices in %@ couldn’t be used and were left as they were. %@", String(voiceStore.url.path), String(error.localizedDescription))
+    }
+
+    /// Picks up meeting files another Mac or a sync tool added, changed or removed.
+    private func reloadFromDisk() {
+        let keep = Set(runs.keys).union(saves.keys).union(unsaved)
+        let merged = MeetingStore.merge(meetings, with: store.load().meetings, keeping: keep)
+        if merged != meetings { meetings = merged }
     }
 
     private func saveAllMeetingsThread() {

@@ -20,13 +20,25 @@ public struct MeetingStore: Sendable {
         var meetings: [Meeting] = []
         var unreadable: [URL] = []
         for url in urls where url.pathExtension == "json" {
-            if let file = try? JSONDecoder().decode(File.self, from: Data(contentsOf: url)), file.version == 1, let meeting = file.meeting {
+            // A file counts only under its own meeting id; copies such as a sync tool's
+            // `<id>.sync-conflict-….json` are reported with the unreadable files and left alone.
+            if let file = try? JSONDecoder().decode(File.self, from: Data(contentsOf: url)), file.version == 1, let meeting = file.meeting,
+               url.deletingPathExtension().lastPathComponent == meeting.id.uuidString {
                 meetings.append(meeting)
             } else {
                 unreadable.append(url)
             }
         }
         return (meetings.sorted { $0.createdAt > $1.createdAt }, unreadable.sorted { $0.lastPathComponent < $1.lastPathComponent })
+    }
+
+    /// Combines a fresh `load()` with the meetings in memory after files changed on disk, e.g. synced from another Mac.
+    /// Meetings in `keep` (recording, transcribing or with unsaved edits) stay as they are in memory; every other
+    /// meeting follows the disk, so new files appear and deleted ones disappear.
+    public static func merge(_ current: [Meeting], with disk: [Meeting], keeping keep: Set<UUID>) -> [Meeting] {
+        let kept = current.filter { keep.contains($0.id) }
+        let keptIDs = Set(kept.map(\.id))
+        return (kept + disk.filter { !keptIDs.contains($0.id) }).sorted { $0.createdAt > $1.createdAt }
     }
 
     public func save(_ meeting: Meeting) throws {

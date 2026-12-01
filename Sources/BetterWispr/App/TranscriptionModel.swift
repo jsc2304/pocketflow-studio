@@ -26,6 +26,9 @@ final class TranscriptionModel {
     @ObservationIgnored private let store: MeetingStore
     @ObservationIgnored private(set) var work: Task<Void, Never>?
     @ObservationIgnored private var provider: (any SpeechProvider)?
+    /// Transcripts whose save failed; a reload from disk must not drop them.
+    @ObservationIgnored private var unsaved: Set<UUID> = []
+    @ObservationIgnored private var watcher: DirectoryWatcher?
 
     init(store: MeetingStore? = nil) {
         self.store = store ?? MeetingStore(directory: URL.applicationSupportDirectory.appending(path: "PocketFlow Studio/Transcriptions"))
@@ -36,6 +39,7 @@ final class TranscriptionModel {
             let count = loaded.unreadable.count
             error = L10n.tr("Unreadable transcript files in %@: %@. They were left untouched.", self.store.directory.path, String(count))
         }
+        if store == nil { watcher = DirectoryWatcher(directory: self.store.directory) { [weak self] in self?.reloadFromDisk() } }
     }
 
     func transcript(_ id: UUID) -> Meeting? { transcripts.first { $0.id == id } }
@@ -137,6 +141,14 @@ final class TranscriptionModel {
         }
     }
 
+    /// Picks up transcript files another Mac or a sync tool added, changed or removed.
+    private func reloadFromDisk() {
+        let merged = MeetingStore.merge(transcripts, with: store.load().meetings, keeping: unsaved)
+        guard merged != transcripts else { return }
+        transcripts = merged
+        if let selectedID, transcript(selectedID) == nil { self.selectedID = nil }
+    }
+
     private func update(_ id: UUID, title: String? = nil, stage: MediaStage) {
         guard job?.id == id else { return }
         job?.stage = stage
@@ -157,6 +169,7 @@ final class TranscriptionModel {
         do {
             try store.save(record)
         } catch {
+            unsaved.insert(record.id)
             self.error = L10n.tr("The transcript is open but couldn’t be saved, so copy or export it before quitting. %@", String(error.localizedDescription))
             return
         }

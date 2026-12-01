@@ -18,12 +18,21 @@ if [[ "${1:-}" == --setup-notary ]]; then
 fi
 
 VERSION="${1:-$(tr -d '[:space:]' < VERSION)}"
-: "${SIGNING_IDENTITY:?Set the PocketFlow Studio Developer ID signing identity}"
-: "${SPARKLE_PUBLIC_KEY:?Set the public key for the pocketflow-studio Sparkle account}"
+# NOTARIZE=0 builds for the maintainer's own Macs: signed with a stable Apple Development
+# identity (so microphone and Accessibility grants survive updates), not notarized.
+NOTARIZE="${NOTARIZE:-1}"
+: "${SIGNING_IDENTITY:?Set the PocketFlow Studio signing identity (Developer ID, or Apple Development with NOTARIZE=0)}"
+SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-$(tr -d '[:space:]' < Resources/SparklePublicKey)}"
+if [[ "$(.build/artifacts/sparkle/Sparkle/bin/generate_keys --account pocketflow-studio -p 2>/dev/null)" != "$SPARKLE_PUBLIC_KEY" ]]; then
+    echo "The Keychain has no pocketflow-studio Sparkle key matching Resources/SparklePublicKey." >&2
+    exit 1
+fi
+export SPARKLE_PUBLIC_KEY
 ENTITLEMENTS="Resources/BetterWispr.entitlements"
 RELEASE_DIR="$PROJECT_DIR/release"
 
 echo "=== PocketFlow Studio v$VERSION Release Build ==="
+if [[ "$NOTARIZE" == 1 ]]; then
 echo "Checking notarization access ($NOTARY_PROFILE)..."
 if ! notary_output="$(xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" 2>&1)"; then
     printf '%s\n' "$notary_output" >&2
@@ -41,6 +50,9 @@ if ! notary_output="$(xcrun notarytool history --keychain-profile "$NOTARY_PROFI
             ;;
     esac
     exit 1
+fi
+else
+    echo "NOTARIZE=0: signing with $SIGNING_IDENTITY, skipping notarization. Gatekeeper will not accept a first manual install on other Macs."
 fi
 
 rm -rf "$RELEASE_DIR"
@@ -68,6 +80,7 @@ build_arch() {
     echo "[$label] Creating DMG..."
     bash "$SCRIPT_DIR/create-dmg.sh" "$app_path" "$dmg_path"
     codesign --timestamp --sign "$SIGNING_IDENTITY" "$dmg_path"
+    [[ "$NOTARIZE" == 1 ]] || return 0
 
     echo "[$label] Notarizing..."
     xcrun notarytool submit "$dmg_path" --keychain-profile "$NOTARY_PROFILE" --wait

@@ -27,7 +27,7 @@ SwiftUI and AppKit on macOS, a shared Swift core, local files and a read-only MC
 
 ## Deviations from the guardrails
 
-The fork has no published Studio update feed yet. A signed installer and installed-build update test are pending for the first Studio binary release.
+The fork has no published Studio update feed yet. The update key exists and builds carry its public half (`Resources/SparklePublicKey`); `NOTARIZE=0` release builds for the maintainer's own Macs are signed with Apple Development, not Developer ID, and are not notarized. See [releasing](releasing.md). The first published release waits for the gate.
 
 ## Release gate
 

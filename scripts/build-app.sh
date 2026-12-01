@@ -20,6 +20,8 @@ vtool -set-build-version macos "$minimum_macos" "$(xcrun --sdk macosx --show-sdk
 cp Resources/Info.plist "$app/Contents/Info.plist"
 version="$(tr -d '[:space:]' < VERSION)"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $version" "$app/Contents/Info.plist"
+# Public EdDSA key of the pocketflow-studio Sparkle account; the private key stays in the signing Mac's Keychain.
+SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY-$(tr -d '[:space:]' < Resources/SparklePublicKey)}"
 if [[ -n "${SPARKLE_PUBLIC_KEY:-}" ]]; then
     plutil -insert SUPublicEDKey -string "$SPARKLE_PUBLIC_KEY" "$app/Contents/Info.plist"
 fi

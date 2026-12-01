@@ -10,6 +10,7 @@ PocketFlow Studio is based on BetterWispr. Earlier entries describe the upstream
 - PocketFlow Studio for macOS. A recognized call can finish its recording after twelve seconds without input or output from the call app. Choose Keep recording in the meeting note to continue.
 
 ### Changed
+- Builds carry the PocketFlow Studio update key, so Check for Updates works once a release with an appcast is published. `NOTARIZE=0 scripts/release.sh` builds signed, non-notarized DMGs for your own Macs; see `docs/releasing.md`.
 - Meeting notes and media transcripts that appear, change or disappear on disk show up without restarting, so the `Meetings` and `Transcriptions` folders can be synced between Macs with a tool such as Syncthing. A meeting being recorded or saved keeps its in-memory version. A sync conflict copy (`<id>.sync-conflict-….json`) is no longer shown or listed by the meeting connector as a second meeting; it is reported with the unreadable files and left untouched.
 
 ### Fixed

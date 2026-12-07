@@ -64,7 +64,7 @@ the built-in cleanup model instead of Apple Intelligence. Run
 Repeat `make prepare-test-cache` after a pin change. It runs SwiftPM resolution
 with a disposable home and credential helpers disabled. CFNetwork can write its temporary download files during preparation. SwiftPM verifies binary artifacts against checksums in the pinned manifests. To keep the cache
 outside `.build`, pass the same `TEST_BUILD_DIR=/path/to/prepared-build`
-to both Make targets. The test target reads the prepared directory. It copies the native source, pinned checkouts, repositories and binary
+to both Make targets. If preparation is interrupted and rejects a partial cache on retry, choose a new empty directory for `TEST_BUILD_DIR`. Run preparation and testing again with that same directory. The test target reads the prepared directory. It copies the native source, pinned checkouts, repositories and binary
 artifacts into a disposable directory. An incomplete cache fails offline.
 The Swift build, tests and Python checks all run under the same macOS sandbox
 with an empty starting environment, a disposable home and no network, Keychain

@@ -12,7 +12,7 @@ CLI          = $(DERIVED_DIR)/debug/BetterWisprCLI
 NO_NET       = sandbox-exec -p '(version 1) (allow default) (deny network*)'
 SAMPLES      = $(DERIVED_DIR)/samples
 
-.PHONY: build release run dev clean lint test offline-test dmg version setup-notary ship help
+.PHONY: build release run dev clean lint prepare-test-cache test offline-test dmg version setup-notary ship help
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -38,6 +38,9 @@ run: build ## Build and launch (debug)
 	@open "$(APP_DEBUG)"
 
 TEST_BUILD_DIR ?= .build
+
+prepare-test-cache: ## Download the pinned public Swift dependencies for isolated tests
+	@./scripts/prepare-test-cache.sh "$(TEST_BUILD_DIR)"
 
 test: ## Isolated Swift suite, evaluator and release script checks
 	@./scripts/test-isolated.sh "$(TEST_BUILD_DIR)"

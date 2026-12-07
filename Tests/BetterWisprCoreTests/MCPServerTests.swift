@@ -165,6 +165,37 @@ private func continuation(in text: String) -> Int? {
     #expect(!text.contains("More meetings remain"))
 }
 
+@Test func omittedOptionalToolArgumentsUseDefaultsAndExplicitNullFails() throws {
+    let workspace = Workspace()
+    defer { try? FileManager.default.removeItem(at: workspace.root) }
+    try workspace.connectedApps(true)
+    let record = try meeting("Fixture", at: "2026-10-14T09:00:00Z", notes: "Synthetic note")
+    try workspace.meetings.save(record)
+    let tools: [(name: String, required: [String: Any], optional: [String])] = [
+        ("list_meetings", [:], ["offset", "from", "to"]),
+        ("search_meetings", ["query": "Synthetic"], ["offset", "from", "to"]),
+        ("get_meeting", ["id": record.id.uuidString], ["offset"])
+    ]
+    for tool in tools {
+        let omitted = try workspace.call(tool.name, tool.required)
+        #expect(!omitted.isError && omitted.text.contains("Fixture"))
+        var explicit = tool.required
+        explicit["offset"] = 0
+        if tool.optional.contains("from") {
+            explicit["from"] = "2026-10-13"
+            explicit["to"] = "2026-10-15"
+        }
+        let valid = try workspace.call(tool.name, explicit)
+        #expect(!valid.isError && valid.text == omitted.text)
+        for key in tool.optional {
+            var invalid = tool.required
+            invalid[key] = NSNull()
+            let reply = try workspace.call(tool.name, invalid)
+            #expect(reply.isError && reply.text.hasPrefix("\(key) must be"))
+        }
+    }
+}
+
 @Test func dateFiltersTakeDateTimesOrWholeLocalDays() throws {
     let workspace = Workspace()
     defer { try? FileManager.default.removeItem(at: workspace.root) }

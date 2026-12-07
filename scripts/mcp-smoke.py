@@ -88,6 +88,9 @@ with tempfile.TemporaryDirectory() as root:
         call(4, "get_meeting", {"id": MEETING_ID}),
         call(5, "search_meetings", {"query": "LAUNCH BUDGET"}),
         request(6, "resources/list"),
+        call(7, "list_meetings", {"offset": None}),
+        call(8, "search_meetings", {"query": "launch", "from": None}),
+        call(9, "list_meetings", {"to": None}),
     ])
     listed, failed = text(on[3])
     assert not failed and listed.startswith("Meetings 1-1 of 1") and "Skipped 1 meeting file" in listed, listed
@@ -96,6 +99,9 @@ with tempfile.TemporaryDirectory() as root:
     found, failed = text(on[5])
     assert not failed and found.startswith("Matches 1-1 of 1"), found
     assert on[6]["error"]["code"] == -32601
+    for response_id, field in ((7, "offset"), (8, "from"), (9, "to")):
+        message, failed = text(on[response_id])
+        assert failed and message.startswith(f"{field} must be"), field
     assert before == {p.name: p.read_bytes() for p in meetings.iterdir()}, "meeting files changed"
     with tempfile.TemporaryDirectory() as restored_root:
         restored_home = Path(restored_root)

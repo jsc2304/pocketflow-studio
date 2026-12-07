@@ -166,13 +166,13 @@ private struct ToolArguments {
     let values: [String: Any]
 
     func string(_ key: String) throws(ToolFailure) -> String? {
-        guard let value = values[key], !(value is NSNull) else { return nil }
+        guard let value = values[key] else { return nil }
         guard let text = value as? String else { throw ToolFailure("\(key) must be a string.") }
         return text
     }
 
     func offset() throws(ToolFailure) -> Int {
-        guard let value = values["offset"], !(value is NSNull) else { return 0 }
+        guard let value = values["offset"] else { return 0 }
         guard let offset = value as? Int, CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID(), offset >= 0 else { throw ToolFailure("offset must be a whole number, 0 or more.") }
         return offset
     }

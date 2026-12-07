@@ -13,21 +13,23 @@ See [security reporting](SECURITY.md) for private disclosure.
 ## Setup
 
 You need macOS 14+, a Swift 6.2+ toolchain and Xcode or the Command Line Tools.
-The first build downloads Swift package dependencies, so it needs internet.
+Prepare the public Swift dependencies and binary artifacts over HTTPS once for the current `Package.resolved`.
 
 ```sh
 git clone https://github.com/jsc2304/pocketflow-studio.git
 cd pocketflow-studio
-make dev
+make prepare-test-cache
+make test
 ```
 
-`make dev` builds, runs every check and launches `.build/debug/PocketFlow Studio.app`.
+After preparation, `make dev` runs the isolated checks, builds and launches `.build/debug/PocketFlow Studio.app`.
 Always launch through `make run` or `./scripts/run.sh` so macOS attaches
 microphone and Accessibility permissions to the app bundle.
 
 | Command | What it does |
 | --- | --- |
 | `make run` | Build and launch the debug app |
+| `make prepare-test-cache` | Resolve the exact tracked pins and fetch their binary artifacts |
 | `make test` | Isolated Swift suite, localization, evaluator and stubbed release checks |
 | `make lint` | Show compiler warnings |
 | `make offline-test MODEL=parakeet-v3` | Transcribe with networking denied |
@@ -59,9 +61,10 @@ kinds of app Dictate and format recognizes. Add `--notes-model builtin` to use
 the built-in cleanup model instead of Apple Intelligence. Run
 `swift run BetterWisprCLI --help` for every option.
 
-The default test runner takes a prepared SwiftPM build directory. Use
-`make test TEST_BUILD_DIR=/path/to/prepared-build` when it is outside
-`.build`. It copies the native source, pinned checkouts, repositories and binary
+Repeat `make prepare-test-cache` after a pin change. It runs SwiftPM resolution
+with a disposable home and credential helpers disabled. CFNetwork can write its temporary download files during preparation. SwiftPM verifies binary artifacts against checksums in the pinned manifests. To keep the cache
+outside `.build`, pass the same `TEST_BUILD_DIR=/path/to/prepared-build`
+to both Make targets. The test target reads the prepared directory. It copies the native source, pinned checkouts, repositories and binary
 artifacts into a disposable directory. An incomplete cache fails offline.
 The Swift build, tests and Python checks all run under the same macOS sandbox
 with an empty starting environment, a disposable home and no network, Keychain

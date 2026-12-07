@@ -2,13 +2,14 @@
 # Stage public source and prepared SwiftPM dependencies before entering the sandbox.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
-prepared=$(cd "${1:-$repo/.build}" && pwd -P)
+prepared=${1:-"$repo/.build"}
 for item in artifacts checkouts repositories workspace-state.json; do
     if [[ ! -e "$prepared/$item" ]]; then
-        echo "Missing prepared SwiftPM dependencies ($item). Supply a previously resolved build directory." >&2
+        echo "Missing prepared SwiftPM dependencies ($item). Run make prepare-test-cache with the same TEST_BUILD_DIR." >&2
         exit 2
     fi
 done
+prepared=$(cd "$prepared" && pwd -P)
 staging=$(/usr/bin/mktemp -d /private/tmp/pocketflow-suite.XXXXXX)
 trap '/bin/rm -rf "$staging"' EXIT
 fixture="$staging/work"

@@ -50,8 +50,43 @@ private func continuation(in text: String) -> Int? {
     #expect((result["capabilities"] as? [String: Any])?.keys.sorted() == ["tools"])
     #expect((result["serverInfo"] as? [String: Any])?["name"] as? String == "betterwispr")
 
-    let future = try #require(workspace.send(#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}"#)["result"] as? [String: Any])
+    let future = try #require(workspace.send(#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2099-01-01","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}"#)["result"] as? [String: Any])
     #expect(future["protocolVersion"] as? String == "2025-11-25")
+}
+
+@Test func idsAndInitializeParamsFollowTheProtocol() throws {
+    let workspace = Workspace()
+    for id in ["null", "true", "1.5", "[]", "{}"] {
+        let reply = try workspace.send(#"{"jsonrpc":"2.0","id":\#(id),"method":"ping"}"#)
+        #expect(reply["id"] is NSNull)
+        #expect((reply["error"] as? [String: Any])?["code"] as? Int == -32600)
+    }
+    let integer = try workspace.send(#"{"jsonrpc":"2.0","id":-3,"method":"ping"}"#)
+    #expect(integer["id"] as? Int == -3 && integer["result"] != nil)
+    let large = try workspace.send(#"{"jsonrpc":"2.0","id":18446744073709551615,"method":"ping"}"#)
+    #expect(large["id"] as? UInt64 == UInt64.max && large["result"] != nil)
+    let missingParams = try workspace.send(#"{"jsonrpc":"2.0","id":0,"method":"initialize"}"#)
+    #expect((missingParams["error"] as? [String: Any])?["code"] as? Int == -32602)
+    #expect(workspace.server.reply(to: #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
+
+    let valid: [String: Any] = ["protocolVersion": "2025-11-25", "capabilities": [:],
+                                "clientInfo": ["name": "fixture", "version": "1"]]
+    for key in valid.keys {
+        var missing = valid
+        missing.removeValue(forKey: key)
+        var wrong = valid
+        wrong[key] = false
+        for invalid in [missing, wrong] {
+            let request: [String: Any] = ["jsonrpc": "2.0", "id": "test", "method": "initialize", "params": invalid]
+            let reply = try workspace.send(String(decoding: JSONSerialization.data(withJSONObject: request), as: UTF8.self))
+            #expect(reply["id"] as? String == "test")
+            #expect((reply["error"] as? [String: Any])?["code"] as? Int == -32602)
+        }
+    }
+    for client in [#"{"version":"1"}"#, #"{"name":"fixture"}"#, #"{"name":"fixture","version":1}"#] {
+        let reply = try workspace.send(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":\#(client)}}"#)
+        #expect((reply["error"] as? [String: Any])?["code"] as? Int == -32602)
+    }
 }
 
 @Test func notificationsGetNoReplyAndPingAnswersEmpty() throws {

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 APP = Path(sys.argv[1] if len(sys.argv) > 1 else ".build/debug/PocketFlow Studio.app")
-BINARY = APP / "Contents/MacOS/PocketFlowStudio"
+BINARY = APP / "Contents/MacOS/PocketFlowStudio" if APP.is_dir() else APP
 MEETING_ID = str(uuid.uuid4()).upper()
 REFERENCE = datetime(2001, 1, 1, tzinfo=timezone.utc)
 
@@ -34,9 +34,11 @@ def call(id, tool, arguments):
 
 
 def exchange(home, messages):
+    tmp = home / "tmp"
+    tmp.mkdir(exist_ok=True)
     started = time.monotonic()
     run = subprocess.run([BINARY, "--mcp"], input="".join(json.dumps(m) + "\n" for m in messages), capture_output=True, text=True,
-                         timeout=30, env={"CFFIXED_USER_HOME": str(home), "PATH": "/usr/bin:/bin"})
+                         timeout=30, env={"HOME": str(home), "CFFIXED_USER_HOME": str(home), "TMPDIR": str(tmp), "PATH": "/usr/bin:/bin"})
     elapsed = time.monotonic() - started
     assert run.returncode == 0, f"MCP exited with status {run.returncode}"
     for marker in (MEETING_ID, "launch budget", "Debra", "Synthetic launch sync"):

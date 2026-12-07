@@ -59,13 +59,31 @@ kinds of app Dictate and format recognizes. Add `--notes-model builtin` to use
 the built-in cleanup model instead of Apple Intelligence. Run
 `swift run BetterWisprCLI --help` for every option.
 
+The default test runner takes a prepared SwiftPM build directory. Use
+`make test TEST_BUILD_DIR=/path/to/prepared-build` when it is outside
+`.build`. It copies the native source, pinned checkouts, repositories and binary
+artifacts into a disposable directory. An incomplete cache fails offline.
+The Swift build, tests and Python checks all run under the same macOS sandbox
+with an empty starting environment, a disposable home and no network, Keychain
+or desktop-service access. Before compiling, a subprocess must fail to read a
+same-user synthetic file outside the fixture. The runner uses SwiftPM's native
+builder. Xcode's SwiftBuild linker was denied under this profile. Swift 6.4
+marks the native builder deprecated. Revalidate offline building before moving
+to a toolchain that removes it.
+
+Tests that register system shortcuts, use desktop services, check the backup
+exclusion flag or decode files with AVAssetReader require a dedicated macOS
+integration session and explicit `POCKETFLOW_MACOS_INTEGRATION_TESTS=1`.
+The isolated runner clears this flag and the existing live provider and paste
+flags. A passing isolated run covers only its enabled fixtures.
+
 ## Checks
 
 `make test` runs all of these except the speaker check. Run the ones that match your change on their own while you work:
 
 | Command | When |
 | --- | --- |
-| `swift build` and `swift test --no-parallel` | Any Swift change |
+| `make test` | Any Swift change |
 | `python3 scripts/localization.py check` | Any change to interface text or `.strings` files |
 | `python3 Tests/evaluate_check.py` | Evaluation or transcript normalization |
 | `python3 Tests/live_speakers_check.py` | Meeting speaker labels |

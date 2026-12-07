@@ -259,7 +259,7 @@ import Testing
     #expect(armed == [true, false, true, false, true, false])
 }
 
-@Test @MainActor func darkIsTheDefaultThemeAndEachThemeSetsTheAppAppearance() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func darkIsTheDefaultThemeAndEachThemeSetsTheAppAppearance() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer {
         NSApplication.shared.appearance = nil

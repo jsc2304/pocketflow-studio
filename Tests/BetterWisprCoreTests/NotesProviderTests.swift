@@ -166,13 +166,61 @@ func notesAPIFailuresNeverProduceASummary(path: String) async throws {
 @Test func ollamaShowsOnlyTheHTTPStatusOnProviderErrors() async throws {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [NotesEndpointStub.self]
-    let session = URLSession(configuration: config)
-    defer { session.invalidateAndCancel() }
     let failure = await #expect(throws: MeetingNotesError.self) {
-        try await Ollama.send("ollama-error", timeout: 1, session: session)
+        try await Ollama.send("ollama-error", timeout: 1, configuration: config)
     }
     #expect(failure?.localizedDescription.contains("503") == true)
     #expect(failure?.localizedDescription.contains("private-provider-error") == false)
+}
+
+private final class OllamaRedirectFixture: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let local = Ollama.api.appending(path: "chat")
+        guard request.url == local else {
+            Issue.record("The loopback request followed the simulated redirect")
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let target = URL(string: "https://fixture.invalid/unused")!
+        let redirect = HTTPURLResponse(url: local, statusCode: 307, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Location": target.absoluteString])!
+        var proposed = request
+        proposed.url = target
+        client?.urlProtocol(self, wasRedirectedTo: proposed, redirectResponse: redirect)
+        // Supply the original response body/EOF for a session that declines.
+        client?.urlProtocol(self, didReceive: redirect, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@Test func ollamaRefusesRedirectsForSyntheticChat() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [OllamaRedirectFixture.self]
+    let session = Ollama.localSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let guardDelegate = try #require(session.delegate as? SpeechAPIRedirectGuard)
+    var local = URLRequest(url: Ollama.api.appending(path: "chat"))
+    local.httpMethod = "POST"
+    local.httpBody = Data("Synthetic note".utf8)
+    let target = URL(string: "https://fixture.invalid/unused")!
+    let response = try #require(HTTPURLResponse(url: Ollama.api, statusCode: 307, httpVersion: nil,
+                                                headerFields: ["Location": target.absoluteString]))
+    var proposed = local
+    proposed.url = target
+    let decision = await withCheckedContinuation { continuation in
+        guardDelegate.urlSession(session, task: session.dataTask(with: local), willPerformHTTPRedirection: response,
+                                 newRequest: proposed) { continuation.resume(returning: $0) }
+    }
+    #expect(decision == nil)
+    let error = await #expect(throws: MeetingNotesError.self) {
+        try await Ollama.send("chat", ["messages": [["role": "user", "content": "Synthetic note"]]],
+                              timeout: 3, configuration: config)
+    }
+    #expect(error?.localizedDescription.contains("307") == true)
 }
 
 @Test func notesAPICancellationStopsTheRequest() async throws {

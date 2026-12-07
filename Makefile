@@ -40,11 +40,7 @@ run: build ## Build and launch (debug)
 TEST_BUILD_DIR ?= .build
 
 test: ## Isolated Swift suite, evaluator and release script checks
-	@python3 scripts/localization.py check
-	@python3 Tests/localization_tools_check.py
 	@./scripts/test-isolated.sh "$(TEST_BUILD_DIR)"
-	@python3 Tests/evaluate_check.py
-	@python3 Tests/release_check.py
 
 lint: ## Check for compiler warnings
 	@echo "==> Checking for warnings..."

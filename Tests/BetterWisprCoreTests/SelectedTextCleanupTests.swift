@@ -29,7 +29,7 @@ import Testing
     #expect(SelectedTextCleanupOutcome.replacement(keepingWhitespaceOf: "so um we ship it friday\u{200B}", ifChangedTo: "We ship it Friday.") == "We ship it Friday.\u{200B}")
 }
 
-@Test func cleanupReplacementRequiresTheSameElementRangeAndText() {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func cleanupReplacementRequiresTheSameElementRangeAndText() {
     let element = AXUIElementCreateApplication(1)
     let text = "We ship it Friday."
     let original = SelectedTextSnapshot(text: text, element: element, range: CFRange(location: 0, length: text.utf16.count))

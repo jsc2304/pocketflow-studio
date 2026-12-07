@@ -15,7 +15,17 @@ public enum Ollama {
         return names
     }
 
-    static func send(_ path: String, _ body: [String: Any]? = nil, timeout: TimeInterval, session: URLSession = .shared) async throws -> Data {
+    static func localSession(configuration: URLSessionConfiguration) -> URLSession {
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        configuration.connectionProxyDictionary = [:]
+        return URLSession(configuration: configuration, delegate: SpeechAPIRedirectGuard(), delegateQueue: nil)
+    }
+
+    static func send(_ path: String, _ body: [String: Any]? = nil, timeout: TimeInterval,
+                     configuration: URLSessionConfiguration = .ephemeral) async throws -> Data {
+        let session = localSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: api.appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         if let body {
             request.httpMethod = "POST"

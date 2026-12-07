@@ -619,9 +619,12 @@ next newline, including when both requests arrive in the same chunk.
 
 `MCPServer.reply(to:)` turns one input line into one reply line, or none for a
 notification or a blank line, so tests drive it without a process. It answers
-`initialize`, `ping`, `tools/list` and `tools/call`. `initialize` echoes a
-supported protocol version and otherwise offers the newest it knows,
-2025-11-25. Any other method gets -32601, malformed JSON gets -32700, and a
+`initialize`, `ping`, `tools/list` and `tools/call`. Requests carry a string
+or integer ID. An absent ID denotes a notification. An explicit null, boolean
+or fractional ID gets -32600 and a null response ID. Initialization requires
+a protocol version string, a capabilities object, and client information with
+a string name and version. Invalid parameters get -32602. For a valid request,
+the server echoes a supported protocol version or offers 2025-11-25. Any other method gets -32601, malformed JSON gets -32700, and a
 message that is not a JSON-RPC 2.0 request gets -32600. The stateless
 `server/discover` handshake is not implemented.
 

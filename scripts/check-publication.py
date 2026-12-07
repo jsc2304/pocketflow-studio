@@ -14,7 +14,7 @@ def restricted(path):
     return (
         ".private" in parts
         or name in {"credentials.json", "auth.json", "id_ed25519", "id_rsa"}
-        or ((name == ".env" or name.startswith(".env.")) and name not in {".env.example", ".env.schema"})
+        or ((name == ".env" or name.startswith(".env.")) and name != ".env.example")
         or name.endswith((".keychain-db", ".p12", ".pfx", ".mobileprovision"))
     )
 
@@ -34,9 +34,9 @@ def main():
     blocked = {os.fsdecode(n) for n in names if n and restricted(os.fsdecode(n))}
     if blocked:
         print(f"Found {len(blocked)} restricted path(s). Review the {scope} filenames locally.", file=sys.stderr)
-        return 1
     try:
-        return subprocess.run(["gitleaks", "git", "--redact=100", "--no-banner", *scan], cwd=root).returncode
+        content_status = subprocess.run(["gitleaks", "git", "--redact=100", "--no-banner", *scan], cwd=root).returncode
+        return content_status or int(bool(blocked))
     except FileNotFoundError:
         print("Install gitleaks to complete the publication check.", file=sys.stderr)
         return 2

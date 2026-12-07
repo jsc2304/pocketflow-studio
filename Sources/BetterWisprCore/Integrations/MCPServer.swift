@@ -89,7 +89,7 @@ public struct MCPServer: Sendable {
         }
         let params = message["params"] as? [String: Any] ?? [:]
         return switch method {
-        case "initialize": encode(id: id, .success(initialize(params)))
+        case "initialize": encode(id: id, initialize(params))
         case "ping": encode(id: id, .success([:]))
         case "tools/list": encode(id: id, .success(["tools": MeetingTool.allCases.map(\.definition)]))
         case "tools/call": encode(id: id, call(params))
@@ -98,14 +98,20 @@ public struct MCPServer: Sendable {
     }
 
     private static func requestID(_ value: Any) -> Any? {
-        if value is String || value is NSNull { return value }
-        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        if value is String { return value }
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number as? Int != nil || number as? UInt != nil else { return nil }
         return number
     }
 
-    private func initialize(_ params: [String: Any]) -> [String: Any] {
-        let requested = params["protocolVersion"] as? String ?? ""
-        return [
+    private func initialize(_ params: [String: Any]) -> Result<[String: Any], RPCError> {
+        guard let requested = params["protocolVersion"] as? String,
+              params["capabilities"] is [String: Any],
+              let client = params["clientInfo"] as? [String: Any],
+              client["name"] is String, client["version"] is String else {
+            return .failure(RPCError(code: -32602, message: "Invalid initialize parameters"))
+        }
+        return .success([
             "protocolVersion": Self.protocolVersions.contains(requested) ? requested : Self.protocolVersions[0],
             "capabilities": ["tools": [String: Any]()],
             "serverInfo": [
@@ -114,7 +120,7 @@ public struct MCPServer: Sendable {
                 "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev",
             ],
             "instructions": "Read-only access to the meeting notes saved in PocketFlow Studio on this Mac. Find a meeting with list_meetings or search_meetings, then read it with get_meeting.",
-        ]
+        ])
     }
 
     private func call(_ params: [String: Any]) -> Result<[String: Any], RPCError> {

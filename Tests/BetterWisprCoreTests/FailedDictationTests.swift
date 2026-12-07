@@ -261,7 +261,7 @@ private let megabyte: UInt64 = 1_000_000
     #expect(!FileManager.default.fileExists(atPath: later.path))
 }
 
-@Test func theFolderIsExcludedFromBackups() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func theFolderIsExcludedFromBackups() throws {
     let kept = temporaryStore()
     try kept.keep(try recording())
     let keptValues = try URL(fileURLWithPath: kept.directory.path).resourceValues(forKeys: [.isExcludedFromBackupKey])

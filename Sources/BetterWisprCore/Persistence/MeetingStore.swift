@@ -23,7 +23,7 @@ public struct MeetingStore: Sendable {
             // A file counts only under its own meeting id; copies such as a sync tool's
             // `<id>.sync-conflict-….json` are reported with the unreadable files and left alone.
             if let file = try? JSONDecoder().decode(File.self, from: Data(contentsOf: url)), file.version == 1, let meeting = file.meeting,
-               url.deletingPathExtension().lastPathComponent == meeting.id.uuidString {
+               url.deletingPathExtension().lastPathComponent == meeting.id.uuidString, Self.hasValidTimes(meeting) {
                 meetings.append(meeting)
             } else {
                 unreadable.append(url)
@@ -41,7 +41,18 @@ public struct MeetingStore: Sendable {
         return (kept + disk.filter { !keptIDs.contains($0.id) }).sorted { $0.createdAt > $1.createdAt }
     }
 
+    // Display and search convert times to whole seconds. Keep fractional timestamps
+    // and preroll offsets from older recordings, but reject unrepresentable values.
+    private static func hasValidTimes(_ meeting: Meeting) -> Bool {
+        meeting.duration >= 0 && Int(exactly: meeting.duration.rounded()) != nil
+            && meeting.segments.allSatisfy {
+                $0.duration >= 0 && Int(exactly: $0.start.rounded(.towardZero)) != nil
+                    && Int(exactly: ($0.start + $0.duration).rounded()) != nil
+            }
+    }
+
     public func save(_ meeting: Meeting) throws {
+        guard Self.hasValidTimes(meeting) else { throw CocoaError(.coderInvalidValue) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                attributes: [.posixPermissions: 0o700])
         let encoder = JSONEncoder()

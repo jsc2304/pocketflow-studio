@@ -38,7 +38,7 @@ Keep BetterShot-specific screenshot behavior out of this app.
 
 ## Verification
 
-Run `swift build` and `swift test` for Swift changes. Run
+Run `make test` for Swift changes using the prepared SwiftPM cache described in [CONTRIBUTING.md](CONTRIBUTING.md). Run
 `python3 Tests/evaluate_check.py` when changing evaluation/normalization.
 `./scripts/build-app.sh` creates `.build/debug/PocketFlow Studio.app`;
 `./scripts/run.sh` launches the bundle. Follow `docs/testing.md` for permission,

@@ -14,6 +14,7 @@ PocketFlow Studio is based on BetterWispr. Earlier entries describe the upstream
 - Meeting notes and media transcripts that appear, change or disappear on disk show up without restarting, so the `Meetings` and `Transcriptions` folders can be synced between Macs with a tool such as Syncthing. A meeting being recorded or saved keeps its in-memory version. A sync conflict copy (`<id>.sync-conflict-….json`) is no longer shown or listed by the meeting connector as a second meeting; it is reported with the unreadable files and left untouched.
 
 ### Fixed
+- The meeting connector rejects malformed MCP requests and explicit null pagination or date filters. Omit optional filters to use their defaults. Media download failures show the helper’s exit status without exposing its diagnostic text.
 - Offer the notetaker when a Teams call starts even if Core Audio only announces a change in general audio activity. BetterWispr checks that the app is using the microphone before offering to take notes.
 - Detect Google Meet calls whose browser window title uses a nonbreaking space in "Google Meet". Meeting detection now treats Unicode whitespace as ordinary spaces when matching window titles.
 

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 APP = Path(sys.argv[1] if len(sys.argv) > 1 else ".build/debug/PocketFlow Studio.app")
-BINARY = APP / "Contents/MacOS/PocketFlowStudio"
+BINARY = APP / "Contents/MacOS/PocketFlowStudio" if APP.is_dir() else APP
 MEETING_ID = str(uuid.uuid4()).upper()
 REFERENCE = datetime(2001, 1, 1, tzinfo=timezone.utc)
 
@@ -34,16 +34,16 @@ def call(id, tool, arguments):
 
 
 def exchange(home, messages):
+    tmp = home / "tmp"
+    tmp.mkdir(exist_ok=True)
     started = time.monotonic()
     run = subprocess.run([BINARY, "--mcp"], input="".join(json.dumps(m) + "\n" for m in messages), capture_output=True, text=True,
-                         timeout=30, env={"CFFIXED_USER_HOME": str(home), "PATH": "/usr/bin:/bin"})
+                         timeout=30, env={"HOME": str(home), "CFFIXED_USER_HOME": str(home), "TMPDIR": str(tmp), "PATH": "/usr/bin:/bin"})
     elapsed = time.monotonic() - started
-    assert run.returncode == 0, run.stderr
+    assert run.returncode == 0, f"MCP exited with status {run.returncode}"
+    for marker in (MEETING_ID, "launch budget", "Debra", "Synthetic launch sync"):
+        assert marker.casefold() not in run.stderr.casefold(), "Meeting content reached stderr"
     replies = [json.loads(line) for line in run.stdout.splitlines()]
-    for message in messages:
-        print(">", json.dumps(message))
-        reply = next((r for r in replies if "id" in message and r.get("id") == message["id"]), None)
-        print("<", json.dumps(reply) if reply else "(no reply)")
     print(f"{len(messages)} messages, {len(replies)} replies in {elapsed:.3f}s\n")
     return {r["id"]: r for r in replies}
 
@@ -88,6 +88,9 @@ with tempfile.TemporaryDirectory() as root:
         call(4, "get_meeting", {"id": MEETING_ID}),
         call(5, "search_meetings", {"query": "LAUNCH BUDGET"}),
         request(6, "resources/list"),
+        call(7, "list_meetings", {"offset": None}),
+        call(8, "search_meetings", {"query": "launch", "from": None}),
+        call(9, "list_meetings", {"to": None}),
     ])
     listed, failed = text(on[3])
     assert not failed and listed.startswith("Meetings 1-1 of 1") and "Skipped 1 meeting file" in listed, listed
@@ -96,6 +99,9 @@ with tempfile.TemporaryDirectory() as root:
     found, failed = text(on[5])
     assert not failed and found.startswith("Matches 1-1 of 1"), found
     assert on[6]["error"]["code"] == -32601
+    for response_id, field in ((7, "offset"), (8, "from"), (9, "to")):
+        message, failed = text(on[response_id])
+        assert failed and message.startswith(f"{field} must be"), field
     assert before == {p.name: p.read_bytes() for p in meetings.iterdir()}, "meeting files changed"
     with tempfile.TemporaryDirectory() as restored_root:
         restored_home = Path(restored_root)

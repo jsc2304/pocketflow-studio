@@ -1,0 +1,2 @@
+# Upstream host/model test tuple. Line 16 selects expected request fields.
+5c486cf17c1147cdde124c53f04dc2aaaa43db93:Tests/BetterWisprCoreTests/SpeedTechniqueTests.swift:generic-api-key:16

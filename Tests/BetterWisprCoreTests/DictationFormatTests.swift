@@ -124,7 +124,7 @@ import Testing
     #expect(noExamples.contains("<FORMAT_RULES>") && !noExamples.contains("# Style References"))
 }
 
-@Test @MainActor func formatShortcutStartsAsFnControlRefusesAModifierAloneEscapeAndTheOtherShortcutsThenHoldsAKeyUntilReset() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func formatShortcutStartsAsFnControlRefusesAModifierAloneEscapeAndTheOtherShortcutsThenHoldsAKeyUntilReset() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }

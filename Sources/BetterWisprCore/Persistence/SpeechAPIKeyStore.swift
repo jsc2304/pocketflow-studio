@@ -3,12 +3,34 @@ import Security
 
 public struct SpeechAPIKeyStore: Sendable {
     public static let notes = SpeechAPIKeyStore(service: "local.betterwispr.meeting-test.notes-api")
-    private let service: String
+    private let readAccount: @Sendable (String) throws -> String?
+    private let saveAccount: @Sendable (String, String) throws -> Void
 
-    public init(service: String = "local.betterwispr.meeting-test.speech-api") { self.service = service }
+    init(readAccount: @escaping @Sendable (String) throws -> String?,
+         saveAccount: @escaping @Sendable (String, String) throws -> Void) {
+        self.readAccount = readAccount
+        self.saveAccount = saveAccount
+    }
+
+    public init(service: String = "local.betterwispr.meeting-test.speech-api") {
+        let keychain = DeviceKeychain(service: service)
+        self.init(readAccount: keychain.read, saveAccount: keychain.save)
+    }
 
     public func read(for connection: SpeechConnection) throws -> String? {
-        var query = query(for: connection)
+        try readAccount(connection.keychainAccount)
+    }
+
+    public func save(_ key: String, for connection: SpeechConnection) throws {
+        try saveAccount(connection.keychainAccount, key)
+    }
+}
+
+private struct DeviceKeychain: Sendable {
+    let service: String
+
+    func read(account: String) throws -> String? {
+        var query = query(for: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -19,8 +41,8 @@ public struct SpeechAPIKeyStore: Sendable {
         return key
     }
 
-    public func save(_ key: String, for connection: SpeechConnection) throws {
-        let query = query(for: connection)
+    func save(account: String, key: String) throws {
+        let query = query(for: account)
         guard !key.isEmpty else {
             let status = SecItemDelete(query as CFDictionary)
             guard status == errSecSuccess || status == errSecItemNotFound else { throw SpeechAPIError.keychain(status) }
@@ -36,10 +58,10 @@ public struct SpeechAPIKeyStore: Sendable {
         guard status == errSecSuccess else { throw SpeechAPIError.keychain(status) }
     }
 
-    private func query(for connection: SpeechConnection) -> [String: Any] {
+    private func query(for account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
-         kSecAttrAccount as String: connection.keychainAccount,
+         kSecAttrAccount as String: account,
          kSecAttrSynchronizable as String: false]
     }
 }

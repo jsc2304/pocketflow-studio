@@ -612,7 +612,10 @@ package's `@main`, checks for that argument before `BetterWisprApp.main()`, so
 the server process creates no `AppModel`, window, shortcut or audio session,
 and the bundle needs no second executable. The connected app starts the process
 and exchanges newline-delimited JSON-RPC 2.0 over its standard input and output.
-The server opens no socket and makes no network request.
+The server opens no socket and makes no network request. It reads stdin in
+8 KiB chunks and accepts at most 64 KiB of UTF-8 per request before the newline.
+An oversized request gets one invalid-request response. Reading resumes at the
+next newline, including when both requests arrive in the same chunk.
 
 `MCPServer.reply(to:)` turns one input line into one reply line, or none for a
 notification or a blank line, so tests drive it without a process. It answers

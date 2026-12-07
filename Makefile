@@ -37,11 +37,12 @@ run: build ## Build and launch (debug)
 	@echo "==> Launching $(APP_NAME)..."
 	@open "$(APP_DEBUG)"
 
-test: ## Unit tests, evaluator and release script checks
+TEST_BUILD_DIR ?= .build
+
+test: ## Isolated Swift suite, evaluator and release script checks
 	@python3 scripts/localization.py check
 	@python3 Tests/localization_tools_check.py
-	@swift build 2>&1 | tail -1
-	@swift test 2>&1 | tail -1
+	@./scripts/test-isolated.sh "$(TEST_BUILD_DIR)"
 	@python3 Tests/evaluate_check.py
 	@python3 Tests/release_check.py
 

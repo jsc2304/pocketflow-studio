@@ -86,7 +86,7 @@ final class MediaPauser {
             await previous?.value
             muted = true
             await otherApps?.mute { error in
-                Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "MediaPauser").error("Couldn’t mute other apps: \(error.localizedDescription, privacy: .public)")
+                Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "MediaPauser").error("Couldn’t mute other apps.")
                 self.muted = false
                 self.onMuteFailure?(error)
             }

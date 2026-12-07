@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import os
 import Testing
 @testable import BetterWisprCore
 
@@ -173,8 +174,16 @@ func speechAPICancellationStopsAnInFlightRequest(cancelProvider: Bool) async thr
     #expect(await SpeechEndpointStub.probe.stopped.contains(path))
 }
 
+extension SpeechAPIKeyStore {
+    static func inMemory() -> Self {
+        let items = OSAllocatedUnfairLock(initialState: [String: String]())
+        return Self(readAccount: { account in items.withLock { $0[account] } },
+                    saveAccount: { account, key in items.withLock { $0[account] = key.isEmpty ? nil : key } })
+    }
+}
+
 @Test func speechAPIKeysStayBoundToTheirDestinationAndCanBeRemoved() throws {
-    let keys = SpeechAPIKeyStore(service: "org.betterwispr.tests.\(UUID())")
+    let keys = SpeechAPIKeyStore.inMemory()
     let connection = SpeechConnection(api: .openAICompatible)
     defer { try? keys.save("", for: connection) }
     #expect(try keys.read(for: connection) == nil)

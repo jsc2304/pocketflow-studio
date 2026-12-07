@@ -105,10 +105,9 @@ public enum YTDLP {
         return min(1, done / total)
     }
 
-    static func failure(_ errors: String, status: Int32, runtime: URL?) -> YTDLPError {
-        let lines = errors.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let reason = lines.last { $0.hasPrefix("ERROR:") }.map { $0.dropFirst("ERROR:".count).trimmingCharacters(in: .whitespaces) }
-            ?? (status == 0 ? L10n.tr("yt-dlp found no audio at this link.") : lines.last ?? L10n.tr("yt-dlp stopped with status %@.", String(status)))
+    static func failure(status: Int32, runtime: URL?) -> YTDLPError {
+        let reason = status == 0 ? L10n.tr("yt-dlp found no audio at this link.")
+            : L10n.tr("yt-dlp stopped with status %@.", String(status))
         let hint = runtime == nil ? L10n.tr(" If YouTube links fail, install Deno with brew install deno so yt-dlp can read YouTube fully.") : ""
         return .download(reason + hint)
     }
@@ -123,12 +122,9 @@ public enum YTDLP {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: directory) }
         let outputURL = directory.appending(path: "output")
-        let errorsURL = directory.appending(path: "errors")
         FileManager.default.createFile(atPath: outputURL.path, contents: nil, attributes: [.posixPermissions: 0o600])
-        FileManager.default.createFile(atPath: errorsURL.path, contents: nil, attributes: [.posixPermissions: 0o600])
         let stdout = try FileHandle(forWritingTo: outputURL)
-        let stderr = try FileHandle(forWritingTo: errorsURL)
-        defer { try? stdout.close(); try? stderr.close() }
+        defer { try? stdout.close() }
         let runtime = javaScriptRuntime
         let process = Process()
         process.executableURL = executable
@@ -140,7 +136,7 @@ public enum YTDLP {
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdout
-        process.standardError = stderr
+        process.standardError = FileHandle.nullDevice
         try process.run()
         running = process
         defer { running = nil }
@@ -157,7 +153,7 @@ public enum YTDLP {
         }
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         guard process.terminationStatus == 0, let audio = files.first(where: { $0.deletingPathExtension().lastPathComponent == "media" }) else {
-            throw failure(String(decoding: (try? Data(contentsOf: errorsURL)) ?? Data(), as: UTF8.self), status: process.terminationStatus, runtime: runtime)
+            throw failure(status: process.terminationStatus, runtime: runtime)
         }
         let title = (try? String(contentsOf: directory.appending(path: "title"), encoding: .utf8))?
             .split(whereSeparator: \.isNewline).first.map(String.init) ?? link.url.absoluteString

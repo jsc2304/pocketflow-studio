@@ -163,6 +163,7 @@ private func continuation(in text: String) -> Int? {
     #expect(last.contains("title: Sync 0\n"))
     #expect(continuation(in: last) == nil)
     #expect(try workspace.call("list_meetings", ["offset": -1]).isError)
+    #expect(try workspace.call("list_meetings", ["offset": true]).isError)
 }
 
 @Test func getMeetingReturnsSummaryNotesAndTranscriptWithSpeakersAndTimestamps() throws {
@@ -284,8 +285,38 @@ private func continuation(in text: String) -> Int? {
     #expect((malformed["error"] as? [String: Any])?["code"] as? Int == -32700)
     #expect(try code("[1,2]") == -32600)
     #expect(try code(#"{"id":4,"method":"ping"}"#) == -32600)
+    let invalidID = try workspace.send(#"{"jsonrpc":"2.0","id":{},"method":"ping"}"#)
+    #expect(invalidID["id"] is NSNull)
+    #expect(try code(#"{"jsonrpc":"2.0","id":1,"method":"ping","params":[]}"#) == -32602)
     let unknown = try workspace.send(#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
     #expect(unknown["id"] as? Int == 3)
     #expect((unknown["error"] as? [String: Any])?["code"] as? Int == -32601)
     #expect(try code(#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"delete_meeting"}}"#) == -32602)
+}
+
+@Test func boundedInputAcceptsTheLimitAndRecoversAtTheNextFrame() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let input = directory.appending(path: "requests")
+    let output = directory.appending(path: "responses")
+    let ping = #"{"jsonrpc":"2.0","id":7,"method":"ping"}"#
+    let limit = MCPServer.maximumRequestBytes
+    let atLimit = String(repeating: " ", count: limit - ping.utf8.count) + ping
+    var requests = Data((atLimit + "\n" + atLimit + " \n").utf8)
+    requests.append(contentsOf: [0xff, 10])
+    requests.append(Data(ping.utf8)) // EOF also terminates the last request.
+    try requests.write(to: input)
+    try Data().write(to: output)
+    let reader = try FileHandle(forReadingFrom: input)
+    let writer = try FileHandle(forWritingTo: output)
+    defer { try? reader.close(); try? writer.close() }
+    Workspace().server.serve(input: reader, output: writer)
+    let lines = try String(contentsOf: output, encoding: .utf8).split(separator: "\n")
+    let replies = try lines.map { try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]) }
+    try #require(replies.count == 4)
+    #expect(replies[0]["id"] as? Int == 7)
+    #expect((replies[1]["error"] as? [String: Any])?["code"] as? Int == -32600)
+    #expect((replies[2]["error"] as? [String: Any])?["code"] as? Int == -32700)
+    #expect(replies[3]["id"] as? Int == 7)
 }

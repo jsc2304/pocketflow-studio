@@ -38,12 +38,10 @@ def exchange(home, messages):
     run = subprocess.run([BINARY, "--mcp"], input="".join(json.dumps(m) + "\n" for m in messages), capture_output=True, text=True,
                          timeout=30, env={"CFFIXED_USER_HOME": str(home), "PATH": "/usr/bin:/bin"})
     elapsed = time.monotonic() - started
-    assert run.returncode == 0, run.stderr
+    assert run.returncode == 0, f"MCP exited with status {run.returncode}"
+    for marker in (MEETING_ID, "launch budget", "Debra", "Synthetic launch sync"):
+        assert marker.casefold() not in run.stderr.casefold(), "Meeting content reached stderr"
     replies = [json.loads(line) for line in run.stdout.splitlines()]
-    for message in messages:
-        print(">", json.dumps(message))
-        reply = next((r for r in replies if "id" in message and r.get("id") == message["id"]), None)
-        print("<", json.dumps(reply) if reply else "(no reply)")
     print(f"{len(messages)} messages, {len(replies)} replies in {elapsed:.3f}s\n")
     return {r["id"]: r for r in replies}
 

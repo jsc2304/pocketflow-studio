@@ -2,6 +2,14 @@
 
 Thanks for helping out. Bug reports, fixes and focused features are all welcome.
 
+## Before sharing changes
+
+Run `python3 scripts/check-publication.py staged` before committing and
+`python3 scripts/check-publication.py history` before pushing. Both require
+Gitleaks. Review the diff, screenshots and history for private material that
+a pattern scan cannot identify. Use synthetic recordings and examples.
+See [security reporting](SECURITY.md) for private disclosure.
+
 ## Setup
 
 You need macOS 14+, a Swift 6.2+ toolchain and Xcode or the Command Line Tools.
@@ -20,7 +28,7 @@ microphone and Accessibility permissions to the app bundle.
 | Command | What it does |
 | --- | --- |
 | `make run` | Build and launch the debug app |
-| `make test` | `swift test` plus the evaluator checks |
+| `make test` | Isolated Swift suite, localization, evaluator and stubbed release checks |
 | `make lint` | Show compiler warnings |
 | `make offline-test MODEL=parakeet-v3` | Transcribe with networking denied |
 | `make help` | List every target |

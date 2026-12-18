@@ -93,6 +93,20 @@ build_arch() {
 build_arch arm64 "Apple Silicon"
 build_arch x86_64 "Intel"
 
+# Sign only the reviewed metadata. No executable URLs or provider settings come from this file.
+catalog_signature="$(.build/artifacts/sparkle/Sparkle/bin/sign_update --account pocketflow-studio Resources/models.json)"
+python3 - "$catalog_signature" "$RELEASE_DIR/models.signed.json" <<'PYTHON'
+import base64, json, pathlib, re, sys
+payload = pathlib.Path("Resources/models.json").read_bytes()
+signature = re.search(r'sparkle:edSignature="([^"]+)"', sys.argv[1])
+if not signature or len(base64.b64decode(signature[1], validate=True)) != 64:
+    raise SystemExit("Missing model catalog signature")
+envelope = json.dumps(dict(payload=base64.b64encode(payload).decode("ascii"), signature=signature[1]))
+if len(envelope) > 65536:
+    raise SystemExit("Model catalog too large")
+pathlib.Path(sys.argv[2]).write_text(envelope)
+PYTHON
+
 echo "Writing appcast for both architectures..."
 cat > "$RELEASE_DIR/appcast.xml.tmp" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
@@ -135,4 +149,4 @@ echo ""
 echo "Next steps:"
 echo "  git add -A && git commit -m 'release: v$VERSION'"
 echo "  git push origin main"
-echo "  gh release create v$VERSION \"$RELEASE_DIR/PocketFlowStudio-arm64.dmg\" \"$RELEASE_DIR/PocketFlowStudio-x86_64.dmg\" \"$RELEASE_DIR/appcast.xml\" --title \"PocketFlow Studio $VERSION\" --generate-notes"
+echo "  gh release create v$VERSION \"$RELEASE_DIR/PocketFlowStudio-arm64.dmg\" \"$RELEASE_DIR/PocketFlowStudio-x86_64.dmg\" \"$RELEASE_DIR/appcast.xml\" \"$RELEASE_DIR/models.signed.json\" --title \"PocketFlow Studio $VERSION\" --generate-notes"

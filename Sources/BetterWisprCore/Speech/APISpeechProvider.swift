@@ -1,5 +1,31 @@
 import Foundation
 
+/// Holds one session per provider so dictations reuse the TLS connection; invalidated when the provider goes away.
+/// Unchecked because a lock guards the stored session.
+private final class SpeechSessionBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var session: URLSession?
+
+    func session(_ make: () -> URLSession) -> URLSession {
+        lock.lock()
+        defer { lock.unlock() }
+        if let session { return session }
+        let made = make()
+        session = made
+        return made
+    }
+
+    func reset() {
+        lock.lock()
+        let old = session
+        session = nil
+        lock.unlock()
+        old?.invalidateAndCancel()
+    }
+
+    deinit { session?.invalidateAndCancel() }
+}
+
 @MainActor
 public final class APISpeechProvider: SpeechProvider {
     public var onProgress: (@MainActor @Sendable (Double) -> Void)?
@@ -9,28 +35,78 @@ public final class APISpeechProvider: SpeechProvider {
     private let key: (SpeechConnection) throws -> String?
     private let configuration: URLSessionConfiguration
     private let requestTimeout: TimeInterval
-
+    /// AAC for OpenAI-compatible endpoints; tests that read the WAV body turn it off.
+    private let compressesUploads: Bool
+    private let sessions = SpeechSessionBox()
     public init() {
         key = { try SpeechAPIKeyStore().read(for: $0) }
         configuration = .ephemeral
         requestTimeout = 60
+        compressesUploads = true
     }
 
-    init(configuration: URLSessionConfiguration, requestTimeout: TimeInterval = 60, key: @escaping (SpeechConnection) throws -> String?) {
+    init(configuration: URLSessionConfiguration, requestTimeout: TimeInterval = 60, compressesUploads: Bool = true,
+         key: @escaping (SpeechConnection) throws -> String?) {
         self.configuration = configuration
         self.requestTimeout = requestTimeout
+        self.compressesUploads = compressesUploads
         self.key = key
     }
 
     public func prepare(model: SpeechModel, download: Bool) async throws {
         guard transcriptionTask == nil else { throw SpeechError.busy }
-        connection = nil
-        guard model.engine == .api, let connection = model.connection else { throw SpeechError.invalidModel }
+        guard model.engine == .api, let next = model.connection else {
+            connection = nil
+            throw SpeechError.invalidModel
+        }
         try Task.checkCancellation()
-        _ = try connection.validatedURL()
-        try connection.validateAPIKey(key(connection) ?? "")
-        self.connection = connection
+        _ = try next.validatedURL()
+        try next.validateAPIKey(key(next) ?? "")
+        if connection != next {
+            sessions.reset()
+        }
+        connection = next
         // No request, model discovery or audio upload during preparation.
+    }
+
+    private func currentSession() -> URLSession {
+        let timeout = requestTimeout
+        return sessions.session {
+            configuration.urlCache = nil
+            configuration.httpCookieStorage = nil
+            configuration.httpShouldSetCookies = false
+            configuration.urlCredentialStorage = nil
+            configuration.timeoutIntervalForRequest = timeout
+            configuration.timeoutIntervalForResource = timeout * 2
+            configuration.httpMaximumConnectionsPerHost = Self.concurrentChunks
+            return URLSession(configuration: configuration, delegate: SpeechAPIRedirectGuard(), delegateQueue: nil)
+        }
+    }
+
+    /// Sends one piece. OpenAI-compatible endpoints get AAC, about an eighth of the WAV size, and the piece is sent again
+    /// as WAV when the endpoint answers 400, 415 or 422.
+    nonisolated private static func send(_ wav: Data, connection: SpeechConnection, key: String, language: String?,
+                                         timeout: TimeInterval, session: URLSession, compress: Bool) async throws -> ClipAnswer {
+        var uploads: [(Data, String, String)] = []
+        if compress, connection.api == .openAICompatible, let aac = SpeechAudio.aac(SpeechAudio.samples(fromWAV: wav)) {
+            uploads.append((aac, "audio.m4a", "audio/mp4"))
+        }
+        uploads.append((wav, "audio.wav", "audio/wav"))
+        for (index, (audio, filename, mimeType)) in uploads.enumerated() {
+            let request = try Self.request(connection, key: key, audio: audio, filename: filename, mimeType: mimeType,
+                                           language: language, timeout: timeout)
+            do {
+                let (data, response) = try await session.data(for: request)
+                try Task.checkCancellation()
+                guard let http = response as? HTTPURLResponse else { throw SpeechAPIError.invalidResponse }
+                if index < uploads.count - 1, [400, 415, 422].contains(http.statusCode) { continue }
+                if http.statusCode == 429 { return .tryAgain(SpeechAPIError.http(429), after: Self.retryPause(http)) }
+                return .text(try Self.transcript(data, status: http.statusCode, api: connection.api))
+            } catch let error as URLError where error.code == .timedOut {
+                return .tryAgain(error, after: .zero)
+            }
+        }
+        throw SpeechAPIError.invalidResponse
     }
 
     public func transcribe(audioURL: URL, language: String?, vocabulary: [String]) async throws -> String {
@@ -41,31 +117,16 @@ public final class APISpeechProvider: SpeechProvider {
         // Validate before doing audio work, and read the key anew after rotation/removal.
         _ = try Self.request(connection, key: apiKey, wav: Data(), language: language)
         let timeout = requestTimeout
+        let session = currentSession()
+        let compress = compressesUploads
         let task = Task {
             let ranges = try await SpeechAudio.chunkRanges(audioURL, seconds: connection.api == .sarvam ? 25 : 125)
             try Task.checkCancellation()
-            configuration.urlCache = nil
-            configuration.httpCookieStorage = nil
-            configuration.httpShouldSetCookies = false
-            configuration.urlCredentialStorage = nil
-            configuration.timeoutIntervalForRequest = timeout
-            configuration.timeoutIntervalForResource = timeout * 2
-            configuration.httpMaximumConnectionsPerHost = Self.concurrentChunks
-            let session = URLSession(configuration: configuration, delegate: SpeechAPIRedirectGuard(), delegateQueue: nil)
-            defer { session.invalidateAndCancel() }
             let send: @Sendable (Range<Double>) async throws -> ClipAnswer = { range in
                 let chunk = try await SpeechAudio.wavChunk(audioURL, range)
                 try Task.checkCancellation()
-                let request = try Self.request(connection, key: apiKey, wav: chunk, language: language, timeout: timeout)
-                do {
-                    let (data, response) = try await session.data(for: request)
-                    try Task.checkCancellation()
-                    guard let http = response as? HTTPURLResponse else { throw SpeechAPIError.invalidResponse }
-                    if http.statusCode == 429 { return .tryAgain(SpeechAPIError.http(429), after: Self.retryPause(http)) }
-                    return .text(try Self.transcript(data, status: http.statusCode, api: connection.api))
-                } catch let error as URLError where error.code == .timedOut {
-                    return .tryAgain(error, after: .zero)
-                }
+                return try await Self.send(chunk, connection: connection, key: apiKey, language: language, timeout: timeout,
+                                           session: session, compress: compress)
             }
             var transcripts = [String?](repeating: nil, count: ranges.count)
             let pause = try await withThrowingTaskGroup(of: (Int, ClipAnswer).self) { group in
@@ -103,7 +164,9 @@ public final class APISpeechProvider: SpeechProvider {
         } onCancel: { task.cancel() }
     }
 
-    public func cancel() { transcriptionTask?.cancel() }
+    public func cancel() {
+        transcriptionTask?.cancel()
+    }
 
     /// How many pieces of one dictation are uploaded at once. Kept low for providers' rate limits.
     nonisolated static let concurrentChunks = 4
@@ -114,6 +177,11 @@ public final class APISpeechProvider: SpeechProvider {
     }
 
     nonisolated static func request(_ connection: SpeechConnection, key: String, wav: Data, language: String?, timeout: TimeInterval = 60) throws -> URLRequest {
+        try request(connection, key: key, audio: wav, filename: "audio.wav", mimeType: "audio/wav", language: language, timeout: timeout)
+    }
+
+    nonisolated static func request(_ connection: SpeechConnection, key: String, audio: Data, filename: String, mimeType: String,
+                                    language: String?, timeout: TimeInterval = 60) throws -> URLRequest {
         let url = try connection.validatedURL()
         try connection.validateAPIKey(key)
         try connection.validateLanguage(language)
@@ -130,7 +198,7 @@ public final class APISpeechProvider: SpeechProvider {
             components.queryItems = [URLQueryItem(name: "model", value: connection.modelID), URLQueryItem(name: "language", value: language)]
             request.url = components.url
             request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-            request.httpBody = wav
+            request.httpBody = audio
             return request
         }
 
@@ -146,8 +214,8 @@ public final class APISpeechProvider: SpeechProvider {
         for (name, value) in fields {
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
         }
-        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
-        body.append(wav)
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\nContent-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(audio)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         request.httpBody = body

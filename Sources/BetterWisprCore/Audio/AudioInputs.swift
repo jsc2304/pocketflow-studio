@@ -113,6 +113,10 @@ final class AudioCaptureProgress: Sendable {
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
+    func stalled(at uptime: TimeInterval, since start: TimeInterval) -> Bool {
+        state.withLock { !$0.cancelled && uptime - ($0.latestEnd ?? start) >= 3 }
+    }
+
     var generation: UUID { state.withLock { $0.generation } }
 
     @discardableResult

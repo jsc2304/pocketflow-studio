@@ -131,6 +131,7 @@ private struct NotesHome: View {
     let onCite: (MeetingLine) -> Void
     @State private var query = ""
     @State private var searching = false
+    @FocusState private var searchFocused: Bool
 
     private var meetings: MeetingModel { model.meetings }
     private var filtered: [Meeting] {
@@ -140,9 +141,9 @@ private struct NotesHome: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                header
+                header.onChange(of: model.findRequest) { searching = true; searchFocused = true }
                 if searching {
-                    TextField(L10n.tr("Search notes"), text: $query)
+                    TextField(L10n.tr("Search notes"), text: $query).focused($searchFocused)
                         .textFieldStyle(.roundedBorder)
                         .accessibilityLabel(L10n.tr("Search meeting notes"))
                 }

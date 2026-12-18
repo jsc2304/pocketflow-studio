@@ -240,3 +240,21 @@ private final class SpeechEndpointStub: URLProtocol, @unchecked Sendable {
     #expect(chunks.count == 12)
     #expect(chunks.reduce(0) { $0 + ($1.count - 44) / 2 } == 1_500 * 16_000)
 }
+
+@Test func speechAPICompressesUploadsToAACWithoutLosingAudio() throws {
+    let samples = (0..<(16_000 * 10)).map { 0.2 * sin(Float($0) * 0.05) }
+    let aac = try #require(SpeechAudio.aac(samples))
+    let wav = SpeechAudio.wav(samples)
+    #expect(aac.count * 4 < wav.count)
+    let url = FileManager.default.temporaryDirectory.appending(path: "betterwispr-aac-test-\(UUID()).m4a")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try aac.write(to: url)
+    let file = try AVAudioFile(forReading: url)
+    let seconds = Double(file.length) / file.processingFormat.sampleRate
+    #expect(abs(seconds - 10) < 0.2)
+    #expect(SpeechAudio.samples(fromWAV: wav).count == samples.count)
+    let request = try APISpeechProvider.request(SpeechConnection(api: .openAICompatible), key: "", audio: aac,
+                                                filename: "audio.m4a", mimeType: "audio/mp4", language: nil)
+    let body = String(decoding: try #require(request.httpBody), as: UTF8.self)
+    #expect(body.contains("filename=\"audio.m4a\"\r\nContent-Type: audio/mp4"))
+}

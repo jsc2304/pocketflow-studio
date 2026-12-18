@@ -18,7 +18,7 @@ struct HomeView: View {
                     SectionHeader(title: L10n.tr("Usage")) {
                         if !model.history.isEmpty { PageLink(title: L10n.tr("Insights")) { model.selectedPage = .insights } }
                     }
-                    UsageStats(history: model.history)
+                    UsageStats(history: model.history, revision: model.historyRevision)
                     if !model.settings.saveHistory && !model.history.isEmpty {
                         Text(L10n.tr("History is off, so new dictations are not counted."))
                             .font(.callout)
@@ -77,10 +77,10 @@ struct HomeView: View {
                         .font(.headline)
                     if model.settings.saveHistory {
                         ShortcutSentence(
-                            format: model.settings.dictationMode != .toggle
+                            format: model.settings.primaryShortcutIsHeld
                                 ? L10n.tr("Hold %@ in any app and your words will show up here.")
                                 : L10n.tr("Press %@ in any app and your words will show up here."),
-                            shortcut: model.settings.shortcut)
+                            shortcut: model.settings.primaryShortcut)
                         .foregroundStyle(.secondary)
                     } else {
                         Text(L10n.tr("Turn on Save dictation history to find and reuse what you said."))
@@ -166,7 +166,8 @@ private struct DictationPanel: View {
     @ViewBuilder private var detail: some View {
         if recording {
             HStack(spacing: 12) {
-                Waveform(mode: .listening(model.voiceLevels), animated: !reduceMotion, color: .red, count: 24)
+                Waveform(mode: .listening(model.voiceLevels), animated: !reduceMotion, color: .red, count: 24,
+                         animationInterval: model.isExtendedRecording ? 0.25 : 1.0 / 30)
                     .scaleEffect(y: 1.6)
                     .accessibilityHidden(true)
                 Text(durationLabel(model.recordingDuration))
@@ -189,10 +190,10 @@ private struct DictationPanel: View {
                 .foregroundStyle(.secondary)
         } else {
             ShortcutSentence(
-                format: model.settings.dictationMode != .toggle
+                format: model.settings.primaryShortcutIsHeld
                     ? L10n.tr("Hold %@ in any app and start talking.")
                     : L10n.tr("Press %@ in any app and start talking."),
-                shortcut: model.settings.shortcut, spacing: 5)
+                shortcut: model.settings.primaryShortcut, spacing: 5)
             .foregroundStyle(.secondary)
         }
     }
@@ -248,9 +249,14 @@ private struct ProminentButton: View {
 
 private struct UsageStats: View {
     let history: [Transcript]
+    let revision: Int
+    @State private var insights = UsageInsights([])
+
+    @concurrent private static func summarize(_ history: [Transcript]) async -> UsageInsights {
+        UsageInsights(history)
+    }
 
     var body: some View {
-        let insights = UsageInsights(history)
         let tiles = [
             StatTile(label: L10n.tr("Words dictated"), value: insights.current.words.formatted(), unit: nil),
             StatTile(label: L10n.tr("Speaking time"), value: speakingTime, unit: nil),
@@ -264,10 +270,14 @@ private struct UsageStats: View {
                 GridRow { tiles[2]; tiles[3] }
             }
         }
+        .task(id: revision) {
+            let result = await Self.summarize(history)
+            if !Task.isCancelled { insights = result }
+        }
     }
 
     private var speakingTime: String {
-        let seconds = history.reduce(0) { $0 + $1.duration }
+        let seconds = insights.current.speakingTime
         return Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))
     }
 }

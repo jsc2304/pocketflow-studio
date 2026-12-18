@@ -42,6 +42,135 @@ import Testing
     #expect(transitions == [true, false, true, false])
 }
 
+@Test func twoPlainModifiersFormAChordShortcut() throws {
+    let commandShift = try #require(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: .command, key: "Left Shift"))
+    #expect(commandShift.isModifierOnly)
+    #expect(commandShift.isPlainChord)
+    #expect(commandShift.plainChordModifiers == [.command, .shift])
+    #expect(commandShift.displayName == "⌘ ⇧")
+    #expect(commandShift.usesShift)
+    #expect(commandShift.cancelModifiers == [[]])
+    let commandOptionShift = try #require(DictationShortcut(keyCode: UInt32(kVK_RightShift), modifiers: [.command, .option], key: "Right Shift"))
+    #expect(commandOptionShift.isPlainChord)
+    #expect(commandOptionShift.plainChordModifiers == [.command, .option, .shift])
+    #expect(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: [.shift, .command], key: "Left Shift") == nil)
+    #expect(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: [.function, .command], key: "Left Shift") == nil)
+    #expect(DictationShortcut(keyCode: UInt32(kVK_Function), modifiers: .option, key: "Fn") == nil)
+    #expect(DictationShortcut(keyCode: UInt32(kVK_Function), modifiers: [.option, .command], key: "Fn") == nil)
+    #expect(DictationShortcut.fnControl.isPlainChord == false)
+    #expect(DictationShortcut.optionSpace.isPlainChord == false)
+}
+
+@Test @MainActor func chordPressesOnceAssembledAndReleasesWhenAMemberLifts() throws {
+    let listener = GlobalShortcut()
+    listener.chordPressDelay = 0
+    let shortcut = try #require(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: .command, key: "Left Shift"))
+    var transitions: [Bool] = []
+    listener.onPress = { transitions.append(true) }
+    listener.onRelease = { transitions.append(false) }
+    let leftCommand = NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICELCMDKEYMASK)).union(.command)
+    let leftShift = NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICELSHIFTKEYMASK)).union(.shift)
+    let rightShift = NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICERSHIFTKEYMASK)).union(.shift)
+    let leftOption = NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICELALTKEYMASK)).union(.option)
+
+    func send(_ keyCode: Int, _ flags: NSEvent.ModifierFlags) throws {
+        let event = try #require(NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags,
+                                                timestamp: 0, windowNumber: 0, context: nil, characters: "",
+                                                charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(keyCode)))
+        listener.handleModifierEvent(event, shortcut: shortcut)
+    }
+
+    try send(kVK_Command, leftCommand)
+    #expect(transitions.isEmpty)
+    try send(kVK_Shift, leftCommand.union(leftShift))
+    #expect(transitions == [true])
+    try send(kVK_Command, leftShift) // Either member lifting releases.
+    #expect(transitions == [true, false])
+    try send(kVK_Shift, [])
+    #expect(transitions == [true, false])
+
+    try send(kVK_Command, leftCommand.union(rightShift)) // Either side of each key counts.
+    #expect(transitions == [true, false, true])
+    try send(kVK_RightShift, leftCommand)
+    #expect(transitions == [true, false, true, false])
+
+    try send(kVK_Command, leftCommand.union(leftOption)) // A foreign modifier held before the chord completes keeps it quiet.
+    try send(kVK_Shift, leftCommand.union(leftOption).union(leftShift))
+    try send(kVK_Shift, leftCommand.union(leftOption))
+    try send(kVK_Command, leftOption)
+    #expect(transitions == [true, false, true, false])
+
+    try send(kVK_Option, leftOption)
+    try send(kVK_Command, leftOption.union(leftCommand))
+    try send(kVK_Shift, leftOption.union(leftCommand).union(leftShift))
+    try send(kVK_Option, leftCommand.union(leftShift)) // Lifting the foreign modifier while the chord is held assembles it.
+    #expect(transitions == [true, false, true, false, true])
+    try send(kVK_Shift, leftCommand)
+    try send(kVK_Command, [])
+    #expect(transitions == [true, false, true, false, true, false])
+    listener.unregister()
+}
+
+@Test @MainActor func chordTappedBeforeItsPressDelayDeliversPressAndReleaseTogether() throws {
+    let listener = GlobalShortcut()
+    listener.chordPressDelay = 0.5
+    let shortcut = try #require(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: .command, key: "Left Shift"))
+    var transitions: [Bool] = []
+    listener.onPress = { transitions.append(true) }
+    listener.onRelease = { transitions.append(false) }
+    let leftCommand = NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICELCMDKEYMASK)).union(.command)
+    let leftShift = NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICELSHIFTKEYMASK)).union(.shift)
+
+    func send(_ keyCode: Int, _ flags: NSEvent.ModifierFlags) throws {
+        let event = try #require(NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags,
+                                                timestamp: 0, windowNumber: 0, context: nil, characters: "",
+                                                charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(keyCode)))
+        listener.handleModifierEvent(event, shortcut: shortcut)
+    }
+
+    try send(kVK_Command, leftCommand)
+    try send(kVK_Shift, leftCommand.union(leftShift)) // The press waits out its delay.
+    #expect(transitions.isEmpty)
+    try send(kVK_Shift, leftCommand) // A fast tap still starts and stops in one gesture.
+    #expect(transitions == [true, false])
+    try send(kVK_Command, [])
+    #expect(transitions == [true, false])
+    listener.unregister()
+}
+
+@Test @MainActor func chordKeptQuietWhenARegularKeyTurnsItIntoAnotherShortcutsPrefix() throws {
+    let listener = GlobalShortcut()
+    listener.chordPressDelay = 0.5
+    let shortcut = try #require(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: .command, key: "Left Shift"))
+    var transitions: [Bool] = []
+    listener.onPress = { transitions.append(true) }
+    listener.onRelease = { transitions.append(false) }
+    let leftCommand = NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICELCMDKEYMASK)).union(.command)
+    let leftShift = NSEvent.ModifierFlags(rawValue: UInt(NX_DEVICELSHIFTKEYMASK)).union(.shift)
+
+    func send(_ keyCode: Int, _ flags: NSEvent.ModifierFlags) throws {
+        let event = try #require(NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags,
+                                                timestamp: 0, windowNumber: 0, context: nil, characters: "",
+                                                charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(keyCode)))
+        listener.handleModifierEvent(event, shortcut: shortcut)
+    }
+
+    try send(kVK_Command, leftCommand)
+    try send(kVK_Shift, leftCommand.union(leftShift))
+    listener.chordKeyDown() // ⌘ ⇧ 3 and friends stay another app's shortcut.
+    try send(kVK_Shift, leftCommand)
+    try send(kVK_Command, [])
+    #expect(transitions.isEmpty)
+
+    try send(kVK_Command, leftCommand) // The same gesture still dictates when no key follows.
+    try send(kVK_Shift, leftCommand.union(leftShift))
+    try send(kVK_Shift, leftCommand)
+    #expect(transitions == [true, false])
+    try send(kVK_Command, [])
+    #expect(transitions == [true, false])
+    listener.unregister()
+}
+
 @Test func escapeCancelsUnderTheModifiersStillHeldFromTheDictationShortcutExceptCommand() throws {
     let rightCommand = try #require(DictationShortcut(keyCode: UInt32(kVK_RightCommand), modifiers: [], key: "Right Command"))
     let f5 = try #require(DictationShortcut(keyCode: UInt32(kVK_F5), modifiers: [], key: "F5"))
@@ -135,7 +264,7 @@ import Testing
     let shortcut = DictationShortcut.fnControl
     #expect(shortcut.isModifierOnly && shortcut.displayName == "fn ⌃" && shortcut.spokenName == "Fn Control")
     #expect(DictationShortcut(keyCode: UInt32(kVK_Control), modifiers: .function, key: "Left Control") == shortcut)
-    #expect(DictationShortcut(keyCode: UInt32(kVK_Control), modifiers: .option, key: "Left Control") == nil)
+    #expect(DictationShortcut(keyCode: UInt32(kVK_Control), modifiers: [.function, .option], key: "Left Control") == nil)
     #expect(DictationShortcut(keyCode: UInt32(kVK_Function), modifiers: .function, key: "Fn") == nil)
     var transitions: [Bool] = []
     listener.onPress = { transitions.append(true) }
@@ -193,8 +322,8 @@ import Testing
     #expect(model.settings.cancelShortcut == nil)
     model.changeCancelShortcut(f19)
     #expect(model.settings.cancelShortcut == f19)
-    model.changeShortcut(f19)
-    #expect(model.settings.shortcut == .optionSpace)
+    model.applyDictationTriggers(pushToTalk: [.keyboard(f19)], handsFree: [])
+    #expect(model.settings.primaryShortcut == .optionSpace)
     model.changeCancelShortcut(nil)
     #expect(model.settings.cancelShortcut == nil)
 }
@@ -231,11 +360,11 @@ import Testing
     occupied.unregister()
     model.suspendShortcut()
     let panelsBeforeConflict = Set(NSApplication.shared.windows.compactMap { ($0 as? NSPanel).map(ObjectIdentifier.init) })
-    model.changeShortcut(f18)
+    model.applyDictationTriggers(pushToTalk: [.keyboard(f18)], handsFree: [])
     #expect(Set(NSApplication.shared.windows.compactMap { ($0 as? NSPanel).map(ObjectIdentifier.init) }) == panelsBeforeConflict)
     model.suspendShortcut()
     model.changeCancelShortcut(f18)
-    #expect(model.settings.shortcut == .optionSpace)
+    #expect(model.settings.primaryShortcut == .optionSpace)
     #expect(model.settings.cancelShortcut == f17)
 
     model.registerShortcut()
@@ -293,9 +422,9 @@ import Testing
     let shiftF18 = try #require(DictationShortcut(keyCode: UInt32(kVK_F18), modifiers: [.shift], key: "F18"))
     let cancel = GlobalShortcut(id: 11)
     defer { cancel.unregister(); model.suspendShortcut() }
-    model.settings.shortcut = f18
     model.settings.cancelShortcut = shiftF18
     model.settings.sendToClaude = true
+    model.applyDictationTriggers(pushToTalk: [.keyboard(f18)], handsFree: [])
     model.registerShortcut()
     try cancel.register(shiftF18)
     #expect(throws: ShortcutError.self) { try cancel.register(f18) }
@@ -308,7 +437,7 @@ import Testing
     let f16 = try #require(DictationShortcut(keyCode: UInt32(kVK_F16), modifiers: [], key: "F16"))
     let other = GlobalShortcut(id: 11)
     defer { other.unregister(); model.suspendShortcut() }
-    model.changeShortcut(f16)
+    model.applyDictationTriggers(pushToTalk: [.keyboard(f16)], handsFree: [])
     #expect(throws: ShortcutError.self) { try other.register(f16) }
 
     let first = UUID()

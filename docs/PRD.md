@@ -9,9 +9,11 @@ Mac users can dictate into the active app and take meeting notes using local spe
 
 Dictation, history, meeting detection, call-end stopping and opt-in meeting access for MCP clients are available. Combining dictation history with PocketFlow on iOS is planned. Storage, consent and conflict resolution for shared history are open.
 
+The dashboard supports keyboard navigation, searchable settings and manual local model comparison. Dictation has an independent duration limit. Translation in History uses Apple Intelligence. Downloading from Models leaves activation to the user.
+
 ## Exposure
 
-The desktop app runs on the user's Mac. Its optional meeting connector uses a local stdio process. The app does not host a public meeting service.
+The desktop app runs on the user's Mac. Its optional meeting connector uses a local stdio process. The app does not host a public meeting service. A manual or opt-in weekly check requests signed model metadata from GitHub without sending user content or model inventory. See [model discovery](adr/0001-model-discovery.md).
 
 ## Data
 

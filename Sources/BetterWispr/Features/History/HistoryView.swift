@@ -3,8 +3,11 @@ import SwiftUI
 
 struct HistoryView: View {
     @Bindable var model: AppModel
+    @State private var translation: Transcript?
+    @State private var finding = false
     @State private var query = ""
     @State private var transcriptToDelete: Transcript?
+    @State private var pendingCleanAll = false
 
     private var filteredHistory: [Transcript] {
         query.isEmpty ? model.history : model.history.filter { $0.text.localizedStandardContains(query) }
@@ -46,6 +49,10 @@ struct HistoryView: View {
                             onRestore: { model.restoreOriginal(transcript) },
                             expanded: true
                         )
+                        .contextMenu {
+                            Button("Translate…") { translation = transcript }
+                            Button("Copy") { model.copyTranscript(transcript) }
+                        }
                     }
                     if model.settings.learnCorrections {
                         footnote(L10n.tr("Fix a misheard word with the pencil and PocketFlow Studio adds it to Vocabulary, so it is spelled right next time."))
@@ -55,7 +62,16 @@ struct HistoryView: View {
                 }
             }
         }
+        .sheet(item: $translation) { TranslationSheet(model: model, transcript: $0) }
         .listStyle(.inset)
+        .toolbar {
+            ToolbarItem {
+                Button(L10n.tr("Clean now…"), role: .destructive) { pendingCleanAll = true }
+                    .disabled(model.history.isEmpty && model.failedDictations.isEmpty)
+                    .help(L10n.tr("Delete every saved dictation right away"))
+                    .accessibilityLabel(L10n.tr("Clean now"))
+            }
+        }
         .overlay {
             if filteredHistory.isEmpty {
                 if query.isEmpty, !model.failedDictations.isEmpty {
@@ -64,14 +80,15 @@ struct HistoryView: View {
                     ContentUnavailableView(
                         L10n.tr("No Dictations"),
                         systemImage: "clock",
-                        description: Text(L10n.tr("Your saved dictations will appear here. Start speaking with %@.", String(model.settings.shortcut.displayName)))
+                        description: Text(L10n.tr("Your saved dictations will appear here. Start speaking with %@.", String(model.settings.primaryShortcut.displayName)))
                     )
                 } else {
                     ContentUnavailableView.search(text: query)
                 }
             }
         }
-        .searchable(text: $query, prompt: L10n.tr("Search dictations"))
+        .searchable(text: $query, isPresented: $finding, prompt: L10n.tr("Search dictations"))
+        .onChange(of: model.findRequest) { finding = true }
         .alert(L10n.tr("Delete this dictation?"), isPresented: Binding(
             get: { transcriptToDelete != nil },
             set: { if !$0 { transcriptToDelete = nil } }
@@ -83,6 +100,14 @@ struct HistoryView: View {
             }
         } message: {
             Text(L10n.tr("This removes the saved text from this Mac. It cannot be undone."))
+        }
+        .alert(L10n.tr("Delete all dictations?"), isPresented: $pendingCleanAll) {
+            Button(L10n.tr("Clean now"), role: .destructive) { model.deleteAllHistory() }
+            Button(L10n.tr("Cancel"), role: .cancel) {}
+        } message: {
+            let count = model.history.count
+            Text(count == 1 ? L10n.tr("1 dictation and the audio of failed ones will be deleted from this Mac. This can’t be undone.")
+                            : L10n.tr("%ld dictations and the audio of failed ones will be deleted from this Mac. Usage totals and Insights will shrink, because they count saved dictations. This can’t be undone.", count))
         }
     }
 

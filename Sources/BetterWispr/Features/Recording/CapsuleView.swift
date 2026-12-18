@@ -151,7 +151,7 @@ struct CapsuleView: View {
         HStack(spacing: 4) {
             Text(tooltipTitle(for: target))
             if target == .microphone {
-                Text(model.settings.shortcut.displayName).fontWeight(.semibold)
+                Text(model.settings.primaryShortcut.displayName).fontWeight(.semibold)
             }
             if target == .dictation {
                 Text(L10n.tr("Esc to cancel")).foregroundStyle(.secondary)
@@ -175,7 +175,7 @@ struct CapsuleView: View {
         case .meetingNotes: L10n.tr("Open meeting notes")
         case .dictation:
             switch model.phase {
-            case .recording: model.isHeldSession ? L10n.tr("Release %@ to finish", String(model.settings.shortcut.displayName)) : L10n.tr("Finish dictation")
+            case .recording: model.isHeldSession ? L10n.tr("Release %@ to finish", String(model.activeTriggerName)) : L10n.tr("Finish dictation")
             case .transcribing: L10n.tr("Transcribing…")
             default: L10n.tr("Starting microphone…")
             }
@@ -300,7 +300,7 @@ struct CapsuleView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.tr("Sending…"))
                     .font(.system(size: 14, weight: .medium))
-                Text(L10n.tr("%@ to add more", String(model.settings.shortcut.displayName)))
+                Text(L10n.tr("%@ to add more", String(model.activeTriggerName)))
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.6))
             }
@@ -631,7 +631,11 @@ private struct CapsuleWaveform: View {
     let count: Int
 
     var body: some View {
-        Waveform(mode: mode, animated: animated, count: count)
+        Waveform(mode: mode, animated: animated, count: count, animationInterval: animationInterval)
+    }
+
+    private var animationInterval: TimeInterval {
+        !isNotetaking && model.isExtendedRecording ? 0.25 : 1.0 / 30
     }
 
     private var mode: Waveform.Mode {
@@ -712,6 +716,7 @@ struct Waveform: View {
     let animated: Bool
     var color: Color = .white
     var count = 5
+    var animationInterval: TimeInterval = 1.0 / 30
     @State private var history = LevelHistory()
 
     private static let barWidth: CGFloat = 2
@@ -722,11 +727,11 @@ struct Waveform: View {
     var body: some View {
         switch mode {
         case .listening(let levels) where animated:
-            TimelineView(.animation) { context in
+            TimelineView(.animation(minimumInterval: animationInterval)) { context in
                 scrolling(levels, at: context.date)
             }
         case .processing where animated:
-            TimelineView(.animation) { context in
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                 bars(at: context.date)
             }
         default:

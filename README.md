@@ -19,6 +19,34 @@ PocketFlow for iOS is the companion app. A shared dictation history across iPhon
 - **Connected apps** let MCP apps like Claude and Cursor read your meetings. Off by default, read-only.
 - **Bring your own model**: Sarvam AI, Smallest AI or any OpenAI-compatible endpoint.
 
+## Keyboard and recording
+
+Press **⌘,** for Settings or **⌘/** for the shortcut guide. The Go menu lists the dashboard commands.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘1 through ⌘9 | Home, Insights, Notetaker, Calendar, Transcribe, History, Models, Vocabulary and Style, in order |
+| ⌘F | Search Settings, History, Models, Vocabulary or the meeting list |
+| ⇧⌘M | Switch between available local speech models |
+| ⇧⌘C | Copy the latest dictation |
+| ⇧⌘N | Start or stop meeting notes |
+
+In **Settings → Shortcut**, configure push-to-talk and hands-free triggers, including modifier combinations or mouse side buttons. Double-tap Fn is optional. Using Fn by itself can take over the globe key from macOS.
+
+Dictations stop and transcribe after 30 minutes by default. Choose 15, 30, 60 or 120 minutes in **Microphone and language**. The limit excludes meeting notes. The input meter runs during dictation. After a stalled input, Studio attempts to reconnect and preserves detected speech for retry if recovery fails.
+
+In **After you speak**, choose whether to remove the final period. In **History**, right-click a dictation to translate with Apple Intelligence where available. **Clean now** asks before clearing history and failed recordings.
+
+![Studio keyboard settings in dark mode](docs/assets/studio-settings.png)
+
+## Speech models
+
+Cohere Transcribe 2 Nano and Transcribe 2 support automatic language detection on macOS 15 and later. **Models → Compare Models…** runs two installed local models on one audio file. The side-by-side times include loading. Downloading from Models keeps the current selection until you choose **Use**.
+
+**Check for New Models** reads signed announcements from the latest Studio release on GitHub. **Check weekly** is off by default. When enabled, Studio checks at launch or activation once seven days have elapsed. No audio, transcript or installed-model list accompanies the request. Until the first signed catalog is published, the app shows the built-in list and reports the unavailable feed. New engines require a Studio update.
+
+![Studio local speech models in light mode](docs/assets/studio-models.png)
+
 ## Getting started
 
 Requires macOS 14 or later. Apple Silicon recommended.

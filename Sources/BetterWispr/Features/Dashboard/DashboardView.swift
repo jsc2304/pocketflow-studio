@@ -95,6 +95,16 @@ struct DashboardView: View {
                 if !model.statusMessage.isEmpty { statusBar }
             }
         }
+        .sheet(item: $model.studioPanel) { StudioPanelView(panel: $0, model: model) }
+        // Accessory mode has no visible application menu. Keep the standard shortcut in the window too.
+        .background {
+            if !model.settings.showInDock {
+                Button(L10n.tr("Settings…")) { model.selectedPage = .settings }
+                    .keyboardShortcut(",")
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
+        }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 760, minHeight: 520)
         .onExitCommand {
@@ -120,7 +130,7 @@ struct DashboardView: View {
         case .vocabulary: VocabularyView(model: model)
         case .style: StyleView(model: model)
         case .settings: SettingsView(model: model)
-        case .about: AboutView(updater: model.updater, shortcut: model.settings.shortcut)
+        case .about: AboutView(updater: model.updater, shortcut: model.settings.primaryShortcut)
         }
     }
 

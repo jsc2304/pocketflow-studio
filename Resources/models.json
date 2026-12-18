@@ -1,0 +1,21 @@
+{
+  "revision": 1,
+  "entries": [
+    {
+      "id": "cohere-transcribe-2-nano",
+      "name": "Cohere Transcribe 2 Nano",
+      "size": "585 MB",
+      "details": "Detects the spoken language, including German and English. Compare mixed-language recordings before switching.",
+      "minimumOS": 15,
+      "replaces": "cohere-transcribe"
+    },
+    {
+      "id": "cohere-transcribe-2",
+      "name": "Cohere Transcribe 2",
+      "size": "4.3 GB",
+      "details": "Detects German and English. Allow about 4 GB of memory while loaded.",
+      "minimumOS": 15,
+      "replaces": "cohere-transcribe"
+    }
+  ]
+}

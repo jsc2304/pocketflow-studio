@@ -1,6 +1,7 @@
 import Accelerate
 @preconcurrency import AVFoundation
 import Foundation
+import os
 import OSLog
 
 public struct RecordedAudio: Sendable {
@@ -43,10 +44,10 @@ public enum AudioRecordingError: LocalizedError {
 public final class AudioRecorder {
     public var onLevel: (@MainActor @Sendable (VoiceLevels) -> Void)?
     public var onError: (@MainActor (any Error) -> Void)?
-    /// Called on each buffer once the file holds `DictationLimits.maximumFrames`, until the recording stops.
+    /// Called once when the file reaches its configured frame limit (`maximumDuration`), until the recording stops.
     public var onFrameLimit: (@MainActor () -> Void)?
     /// How long the running recording may last at its file's sample rate.
-    public var maximumDuration: TimeInterval? { writer.map { DictationLimits.maximumDuration(sampleRate: $0.sampleRate) } }
+    public var maximumDuration: TimeInterval? { writer.map { Double($0.frameLimit) / $0.sampleRate } }
     /// RMS amplitude gate, not a semantic speech detector. Lower this for quiet microphones.
     public var silenceThreshold: Float = 0.002
     /// Nil uses Automatic.
@@ -56,11 +57,29 @@ public final class AudioRecorder {
     private var changingInput = false
     private var input: MicrophoneInput?
     private var inputObserver: AudioInputObserver?
-    private var device: AudioInputDevice?
+    public var onDevice: (@MainActor (AudioInputDevice?) -> Void)?
+    private var device: AudioInputDevice? { didSet { onDevice?(device) } }
+    private var captureStarted: TimeInterval = 0
+    private var stallRestarts = 0
+
+    /// A Bluetooth route may still look active even though buffers stopped arriving.
+    public func checkInput() async {
+        guard let id = recordingID, let progress, !changingInput, writer != nil else { return }
+        guard progress.stalled(at: ProcessInfo.processInfo.systemUptime, since: captureStarted) else { return }
+        guard stallRestarts < 2 else {
+            recoveryError = AudioRecordingError.inputStalled
+            do { _ = try stopKeepingAudio() } catch { onError?(error) }
+            return
+        }
+        stallRestarts += 1
+        await followMicrophone(session: id, restarting: true)
+    }
     private var recoveryAttempts = 0
     private var recoveryError: (any Error)?
     private var writer: RecordingWriter?
     private var tap: LiveSampleTap?
+    private var requestedMaximumDuration: TimeInterval?
+    private var levelBatcher: VoiceLevelBatcher?
     private var progress: AudioCaptureProgress?
     private var recordingURL: URL?
     private var starting = false
@@ -72,8 +91,10 @@ public final class AudioRecorder {
 
     public init() {}
 
-    /// `onSamples` receives 16 kHz mono copies of each buffer on the capture worker; the recorded file is unchanged.
-    public func start(onSamples: (@Sendable ([Float]) -> Void)? = nil) async throws {
+    /// `onSamples` receives 16 kHz mono copies of each buffer on the capture worker up to `maximumLiveSamples`; the recorded file is unchanged.
+    public func start(maximumLiveSamples: Int? = LiveTranscriber.maximumSamples,
+                      maximumDuration: TimeInterval? = DictationLimits.defaultMaximumDuration,
+                      onSamples: (@Sendable ([Float]) -> Void)? = nil) async throws {
         guard writer == nil, !starting, !changingInput else { throw AudioRecordingError.alreadyRecording }
         starting = true
         defer { starting = false }
@@ -89,8 +110,10 @@ public final class AudioRecorder {
         guard recordingID == id else { throw CancellationError() }
         guard allowed else { throw AudioRecordingError.permissionDenied }
         recordingURL = FileManager.default.temporaryDirectory.appending(path: "pocketflow-studio-\(UUID().uuidString).caf")
+        requestedMaximumDuration = maximumDuration
+        levelBatcher = VoiceLevelBatcher()
         meter = VoiceLevelMeter()
-        tap = onSamples.map(LiveSampleTap.init)
+        tap = onSamples.map { LiveSampleTap(maximumSamples: maximumLiveSamples, deliver: $0) }
         let progress = AudioCaptureProgress()
         self.progress = progress
         inputObserver = AudioInputObserver { [weak self] in
@@ -172,6 +195,12 @@ public final class AudioRecorder {
         return audio
     }
 
+    /// Stops converting and delivering 16 kHz live-preview buffers for the active recording.
+    public func stopLiveTap() {
+        tap?.stop()
+        tap = nil
+    }
+
     public func cancel() {
         haltMicrophone()
         _ = writer?.finish()
@@ -186,27 +215,35 @@ public final class AudioRecorder {
         defer { changingInput = false }
         let input = try MicrophoneInput(choice: microphone)
         let format = input.format
-        let writer = try self.writer ?? RecordingWriter(url: url, format: format, threshold: silenceThreshold)
+        let frameLimit = DictationLimits.frameLimit(for: requestedMaximumDuration, sampleRate: format.sampleRate)
+        let writer = try self.writer ?? RecordingWriter(url: url, format: format, threshold: silenceThreshold, frameLimit: frameLimit)
         let sampleRate = format.sampleRate
+        captureStarted = ProcessInfo.processInfo.systemUptime
         let capture = progress.begin()
         let tap = tap
+        let levelBatcher = self.levelBatcher ?? VoiceLevelBatcher()
+        self.levelBatcher = levelBatcher
         inputObserver?.observeDevice(input.deviceID)
         digitalSilence = DigitalSilence()
         try await input.start { @Sendable [weak self] buffer, time in
             let end = AudioCaptureProgress.endTime(time, frames: buffer.frameLength, sampleRate: sampleRate)
             let loudness = writer.write(buffer)
             let atLimit = writer.reachedFrameLimit
-            tap?.receive(buffer)
+            if !atLimit { tap?.receive(buffer) }
             progress.receive(through: end, generation: capture)
             let duration = Double(buffer.frameLength) / sampleRate
-            let step = duration / Double(max(1, loudness.count))
+            guard let batch = levelBatcher.push(loudness: loudness, duration: duration, endTime: end,
+                                                uptime: ProcessInfo.processInfo.systemUptime, atLimit: atLimit) else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.recordingID == id, progress.generation == capture else { return }
-                self.logMainThreadLag(behind: end)
-                self.restartInputIfSilent(loudness, duration: duration, session: id)
-                let values = loudness.map { self.meter.update(rms: $0, over: step) }
-                self.onLevel?(VoiceLevels(values: values, start: .now.addingTimeInterval(-step * Double(max(0, values.count - 1))), step: step))
-                if atLimit { self.onFrameLimit?() }
+                self.logMainThreadLag(behind: batch.endTime)
+                if !batch.loudness.isEmpty {
+                    self.restartInputIfSilent(batch.loudness, duration: batch.duration, session: id)
+                    let step = batch.duration / Double(batch.loudness.count)
+                    let values = batch.loudness.map { self.meter.update(rms: $0, over: step) }
+                    self.onLevel?(VoiceLevels(values: values, start: .now.addingTimeInterval(-step * Double(max(0, values.count - 1))), step: step))
+                }
+                if batch.notifyFrameLimit { self.onFrameLimit?() }
             }
         }
         guard recordingID == id, !Task.isCancelled else {
@@ -266,6 +303,7 @@ public final class AudioRecorder {
     private func reset() {
         inputObserver?.cancel()
         inputObserver = nil
+        stallRestarts = 0
         device = nil
         progress?.cancel()
         progress = nil
@@ -275,7 +313,10 @@ public final class AudioRecorder {
         restartedSilentInput = false
         mainThreadLag = 0
         writer = nil
+        tap?.stop()
         tap = nil
+        requestedMaximumDuration = nil
+        levelBatcher = nil
         recordingURL = nil
         recordingID = nil
         onLevel?(VoiceLevels())
@@ -372,6 +413,60 @@ public struct VoiceLevelMeter: Sendable {
     private static let release: Float = 0.6
 }
 
+/// Coalesces 20 ms capture RMS slices on the worker thread so the main actor and `@Observable` waveform aren't driven at 50 Hz.
+final class VoiceLevelBatcher: Sendable {
+    static let normalInterval: TimeInterval = 0.06
+    static let extendedInterval: TimeInterval = 0.5
+
+    struct Batch: Sendable {
+        let loudness: [Float]
+        let duration: TimeInterval
+        let endTime: TimeInterval
+        let notifyFrameLimit: Bool
+    }
+
+    private struct State: Sendable {
+        var pendingLoudness: [Float] = []
+        var pendingDuration: TimeInterval = 0
+        var lastEmitUptime: TimeInterval?
+        var notifiedFrameLimit = false
+    }
+
+    private let startedAt: TimeInterval
+    private let extendedThreshold: TimeInterval
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    init(startedAt: TimeInterval = ProcessInfo.processInfo.systemUptime,
+         extendedThreshold: TimeInterval = DictationLimits.extendedRecordingDuration) {
+        self.startedAt = startedAt
+        self.extendedThreshold = extendedThreshold
+    }
+
+    func push(loudness: [Float], duration: TimeInterval, endTime: TimeInterval, uptime: TimeInterval, atLimit: Bool) -> Batch? {
+        state.withLock { state in
+            if !state.notifiedFrameLimit {
+                state.pendingLoudness.append(contentsOf: loudness)
+                state.pendingDuration += duration
+            }
+            let shouldNotifyLimit = atLimit && !state.notifiedFrameLimit
+            let interval = uptime - startedAt >= extendedThreshold ? Self.extendedInterval : Self.normalInterval
+            let due = !state.notifiedFrameLimit && (state.lastEmitUptime.map { uptime - $0 >= interval } ?? true)
+            guard shouldNotifyLimit || due else { return nil }
+            if shouldNotifyLimit { state.notifiedFrameLimit = true }
+            state.lastEmitUptime = uptime
+            let batch = Batch(
+                loudness: state.pendingLoudness,
+                duration: state.pendingDuration,
+                endTime: endTime,
+                notifyFrameLimit: shouldNotifyLimit
+            )
+            state.pendingLoudness.removeAll(keepingCapacity: !shouldNotifyLimit)
+            state.pendingDuration = 0
+            return batch
+        }
+    }
+}
+
 /// Unchecked because a lock guards writes and finalization against stop and cancel, and no buffer escapes the capture worker.
 final class RecordingWriter: @unchecked Sendable {
     private let lock = NSLock()
@@ -383,7 +478,7 @@ final class RecordingWriter: @unchecked Sendable {
     private let formatter = FormatConverter()
     let sampleRate: Double
     private let threshold: Float
-    private let frameLimit: AVAudioFramePosition
+    let frameLimit: AVAudioFramePosition
 
     init(url: URL, format: AVAudioFormat, threshold: Float, frameLimit: AVAudioFramePosition = DictationLimits.maximumFrames) throws {
         file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: format.commonFormat, interleaved: format.isInterleaved)
@@ -402,6 +497,8 @@ final class RecordingWriter: @unchecked Sendable {
         do {
             buffer = try formatter.convert(input, to: file.processingFormat)
             guard buffer.frameLength > 0 else { return [] }
+            let remaining = frameLimit - frames
+            if AVAudioFramePosition(buffer.frameLength) > remaining { buffer.frameLength = AVAudioFrameCount(remaining) }
             try file.write(from: buffer)
         } catch {
             self.error = error

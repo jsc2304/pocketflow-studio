@@ -10,13 +10,17 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 
+import base64
+import json
+
 SOURCE = Path(__file__).resolve().parents[1]
 
 with tempfile.TemporaryDirectory(prefix="betterwispr-release-check-") as directory:
     root = Path(directory).resolve()
     (root / "scripts").mkdir()
     (root / "bin").mkdir()
-    for name in ("Makefile", "VERSION", "scripts/release.sh"):
+    (root / "Resources").mkdir()
+    for name in ("Resources/models.json", "Makefile", "VERSION", "scripts/release.sh"):
         shutil.copy2(SOURCE / name, root / name)
     env = dict(os.environ, PATH=f"{root / 'bin'}:{os.environ['PATH']}",
                CHECK_LOG=str(root / "calls"), CHECK_ATTEMPTS=str(root / "attempts"))
@@ -64,7 +68,7 @@ else echo arm64; fi''')
     stub(".build/artifacts/sparkle/Sparkle/bin/sign_update",
          '''echo "sign-update $*" >> "$CHECK_LOG"
 [[ "$3" != *"${CHECK_SIGN_FAIL_ARCH:-none}"* ]] || exit 1
-echo 'sparkle:edSignature="test-signature" length="7"' ''')
+echo 'sparkle:edSignature="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==" length="7"' ''')
 
     # Setup delegates the hidden password prompt to notarytool, using the same
     # profile as shipping. Failed validation must propagate to Make.
@@ -110,6 +114,10 @@ echo 'sparkle:edSignature="test-signature" length="7"' ''')
                          f"notarytool submit {artifact} --keychain-profile {profile} --wait",
                          f"stapler staple {artifact}"]
             assert artifact.read_text() == "new-dmg"
+        expected.append("sign-update --account pocketflow-studio Resources/models.json")
+        envelope = json.loads((root / "release/models.signed.json").read_text())
+        assert base64.b64decode(envelope["payload"]) == (root / "Resources/models.json").read_bytes()
+        assert base64.b64decode(envelope["signature"]) == bytes(64)
         expected += [f"sign-update --account pocketflow-studio {root}/release/PocketFlowStudio-{arch}.dmg"
                      for arch in ("arm64", "x86_64")]
         assert calls() == expected, calls()

@@ -19,6 +19,7 @@ struct BetterWisprApp: App {
             }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 delegate.model.refreshPermissions()
+                Task { await delegate.model.discovery.check(automatic: true) }
             }
             .frame(minWidth: 760, minHeight: 520)
             .environment(\.appTheme, delegate.model.settings.theme)
@@ -27,6 +28,7 @@ struct BetterWisprApp: App {
         .defaultSize(width: 920, height: 680)
         .commands {
             SidebarCommands()
+            StudioCommands(model: delegate.model)
             CommandGroup(after: .appInfo) {
                 Button(L10n.tr("Check for Updates…")) { delegate.model.updater.checkForUpdates() }
                     .disabled(!delegate.model.updater.canCheckForUpdates)
@@ -85,7 +87,7 @@ private struct MenuContents: View {
         Text(status)
         Button { model.toggleRecording() } label: {
             Text(model.phase == .recording ? L10n.tr("Finish Dictation") : L10n.tr("Start Dictation"))
-            Text(model.settings.shortcut.displayName)
+            Text(model.settings.primaryShortcut.displayName)
         }
         .disabled(model.phase == .preparing || model.phase == .transcribing)
         if model.isBusy { Button(L10n.tr("Cancel")) { model.cancelRecording() } }
@@ -112,7 +114,6 @@ private struct MenuContents: View {
             model.selectedPage = .settings
             openDashboard()
         }
-        .keyboardShortcut(",")
         if let version = model.updater.pendingVersion {
             Button(L10n.tr("Install PocketFlow Studio %@…", String(version))) { model.updater.installUpdate() }
         } else {
@@ -158,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func start() {
         guard !started else { return }
         started = true
+        Task { await model.discovery.check(automatic: true) }
         model.pruneHistoryAtLaunch()
         capsule = CapsuleController(model: model)
         model.onPresentationChange = { [weak self] in self?.capsule?.update() }

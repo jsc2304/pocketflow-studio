@@ -25,7 +25,7 @@ public struct ShortcutModifiers: OptionSet, Codable, Hashable, Sendable {
     public var spokenNames: [String] { activeNames.map(\.spoken) }
 }
 
-public struct DictationShortcut: Codable, Equatable, Sendable {
+public struct DictationShortcut: Codable, Equatable, Hashable, Sendable {
     public let keyCode: UInt32
     public let modifiers: ShortcutModifiers
     public let key: String
@@ -33,6 +33,8 @@ public struct DictationShortcut: Codable, Equatable, Sendable {
     public static let optionSpace = DictationShortcut(validKeyCode: 49, modifiers: .option, key: "Space")
     /// Fn and Control held together, the second-mode shortcut other dictation apps use.
     public static let fnControl = DictationShortcut(validKeyCode: UInt32(kVK_Control), modifiers: .function, key: "Left Control")
+    /// The function key alone, which holds push to talk and carries the fixed double-tap hands-free trigger.
+    public static let functionTap = DictationShortcut(validKeyCode: UInt32(kVK_Function), modifiers: [], key: "Fn")
     private static let functionKeyCodes = Set([kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
                                                kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19,
                                                kVK_F20].map(UInt32.init))
@@ -40,7 +42,11 @@ public struct DictationShortcut: Codable, Equatable, Sendable {
     public init?(keyCode: UInt32, modifiers: ShortcutModifiers, key: String) {
         guard !key.isEmpty else { return nil }
         if let own = Self.modifier(for: keyCode) {
-            guard modifiers.isEmpty || (modifiers == .function && own != .function) else { return nil }
+            let plain = modifiers.subtracting(.function)
+            guard modifiers.isEmpty
+                || (modifiers == .function && own != .function)
+                || (own != .function && !plain.isEmpty && plain == modifiers && !plain.contains(own))
+            else { return nil }
         } else {
             guard Self.functionKeyCodes.contains(keyCode) || !modifiers.isDisjoint(with: [.control, .option, .command]) else { return nil }
         }
@@ -60,6 +66,17 @@ public struct DictationShortcut: Codable, Equatable, Sendable {
 
     /// Whether the shortcut is only modifier keys, such as Fn alone or Fn with Control, so it needs a modifier listener.
     public var isModifierOnly: Bool { Self.modifier(for: keyCode) != nil }
+
+    /// Whether the shortcut chords this key with other plain modifiers, such as Command and Shift together, so the listener tracks every member key.
+    public var isPlainChord: Bool {
+        guard let own = Self.modifier(for: keyCode) else { return false }
+        return !modifiers.isEmpty && !modifiers.contains(.function) && !modifiers.contains(own)
+    }
+
+    /// Every plain modifier the shortcut needs: its own key plus the rest of the chord.
+    public var plainChordModifiers: ShortcutModifiers {
+        modifiers.union(Self.modifier(for: keyCode) ?? [])
+    }
 
     /// Whether Shift is part of the shortcut, so it can't also mean "paste without pressing Return".
     public var usesShift: Bool { modifiers.union(Self.modifier(for: keyCode) ?? []).contains(.shift) }

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct VocabularyView: View {
     @Bindable var model: AppModel
+    @State private var query = ""
     @State private var phrase = ""
     @State private var replacement = ""
 
@@ -10,6 +11,7 @@ struct VocabularyView: View {
 
     var body: some View {
         Form {
+            PageSearch(model: model, query: $query)
             Section {
                 TextField(L10n.tr("Spoken phrase"), text: $phrase, prompt: Text(L10n.tr("better whisper")))
                 TextField(L10n.tr("Write as"), text: $replacement, prompt: Text(L10n.tr("Optional, e.g. PocketFlow Studio")))
@@ -44,7 +46,7 @@ struct VocabularyView: View {
                     Text(L10n.tr("Add a name that often gets misspelled, a technical term or a phrase you use every day."))
                         .foregroundStyle(.secondary)
                 }
-                ForEach(model.vocabulary) { entry in
+                ForEach(model.vocabulary.filter { query.isEmpty || $0.phrase.localizedStandardContains(query) || $0.replacement.localizedStandardContains(query) }) { entry in
                     LabeledContent {
                         HStack(spacing: 10) {
                             Text(entry.replacement.isEmpty ? entry.phrase : entry.replacement)

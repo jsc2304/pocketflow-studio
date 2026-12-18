@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ModelsView: View {
     @Bindable var model: AppModel
+    @State private var query = ""
     @State private var editing: SpeechConnection?
     @State private var error: String?
     @State private var editingNotes = false
@@ -15,8 +16,10 @@ struct ModelsView: View {
 
     var body: some View {
         Form {
+            PageSearch(model: model, query: $query)
+            ModelDiscoverySection(model: model)
             Section {
-                ForEach(SpeechModel.catalog) { speechModel in
+                ForEach(SpeechModel.catalog.filter { query.isEmpty || $0.localizedName.localizedStandardContains(query) || $0.languageNames?.joined(separator: " ").localizedStandardContains(query) == true }) { speechModel in
                     modelRow(speechModel)
                 }
             } header: {
@@ -257,6 +260,9 @@ struct ModelsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(speechModel.localizedName).fontWeight(.medium)
+                    if speechModel.id.hasPrefix("cohere-transcribe-2"), !installed {
+                        badge("New", color: .accentColor)
+                    }
                     if selected {
                         badge(signInMissing ? L10n.tr("Selected · Setup required") : unavailable ? L10n.tr("Selected · Unavailable") : L10n.tr("Active"),
                               color: signInMissing || unavailable ? .orange : .green)

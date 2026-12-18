@@ -153,22 +153,24 @@ import Testing
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let model = AppModel(store: LocalStore(directory: folder), startsServices: false)
     model.settings.soundEffects = false
+    model.applyDictationTriggers(pushToTalk: [.keyboard(.functionTap)], handsFree: [])
     defer { model.discardRecording() }
 
-    model.shortcutPressed()
+    let fn = DictationTrigger.keyboard(.functionTap)
+    model.triggerPressed(fn)
     #expect(model.phase == .preparing && model.isHeldSession)
-    model.shortcutReleased()
+    model.triggerReleased(fn)
     #expect(model.phase == .preparing && !model.isHeldSession)
-    model.shortcutReleased()
+    model.triggerReleased(fn)
     #expect(model.phase == .preparing)
     model.cancelRecording()
     #expect(model.phase == .cancelled && !model.canUndoCancellation)
     #expect(model.cardDeadline != nil)
 
-    model.shortcutPressed()
+    model.triggerPressed(fn)
     model.cancelRecording()
     model.toggleRecording()
-    model.shortcutReleased()
+    model.triggerReleased(fn)
     #expect(model.phase == .preparing && !model.isHeldSession)
     #expect(model.cardDeadline == nil)
 }
@@ -547,4 +549,20 @@ func pendingSendStaysCancellableThroughTheFinalPromptCheck(delay: Duration) asyn
     #expect(CapsuleController.screenIndex(showing: [CGRect(x: 1300, y: 100, width: 400, height: 300)], in: screens) == 0)
     #expect(CapsuleController.screenIndex(showing: [CGRect(x: 9000, y: 9000, width: 900, height: 600)], in: screens) == nil)
     #expect(CapsuleController.screenIndex(showing: [], in: screens) == nil)
+}
+
+@Test @MainActor func extendedRecordingFlagTracksThresholdAndResetsWhenRecordingEnds() {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let model = AppModel(store: LocalStore(directory: folder), startsServices: false)
+    model.phase = .recording
+
+    model.advanceRecording(to: DictationLimits.extendedRecordingDuration - 1)
+    #expect(!model.isExtendedRecording)
+
+    model.advanceRecording(to: DictationLimits.extendedRecordingDuration)
+    #expect(model.isExtendedRecording)
+
+    model.phase = .transcribing
+    #expect(!model.isExtendedRecording)
 }

@@ -90,7 +90,7 @@ import Testing
     #expect(DictationContext(clipboard: "Zelda").spellingTerms { _ in false }.isEmpty)
 }
 
-@Test func clipboardSkipsTextMarkedSecretOrTemporary() {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func clipboardSkipsTextMarkedSecretOrTemporary() {
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
     pasteboard.clearContents()

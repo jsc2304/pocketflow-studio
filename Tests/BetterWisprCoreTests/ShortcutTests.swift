@@ -5,7 +5,10 @@ import IOKit.hidsystem
 import Testing
 @testable import BetterWispr
 
-@Test @MainActor func standaloneOptionDeliversOnePressAndReleaseForTheRecordedSide() throws {
+// Requires a dedicated macOS integration session with system services available.
+let macOSIntegrationTestsEnabled = ProcessInfo.processInfo.environment["POCKETFLOW_MACOS_INTEGRATION_TESTS"] == "1"
+
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func standaloneOptionDeliversOnePressAndReleaseForTheRecordedSide() throws {
     let listener = GlobalShortcut()
     let shortcut = try #require(DictationShortcut(keyCode: UInt32(kVK_Option), modifiers: [], key: "Left Option"))
     var transitions: [Bool] = []
@@ -68,7 +71,7 @@ import Testing
     #expect(rightShift.usesShift)
 }
 
-@Test @MainActor func eachShortcutAnswersOnlyItsOwnCarbonHotKey() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func eachShortcutAnswersOnlyItsOwnCarbonHotKey() throws {
     let dictation = GlobalShortcut()
     let cancel = GlobalShortcut(id: 2)
     var fired: [String] = []
@@ -100,14 +103,14 @@ import Testing
     #expect(fired == ["cancel press", "dictation press", "dictation release"])
 }
 
-@Test @MainActor func aShortcutThatGoesAwayFreesItsKeyForTheNextOne() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func aShortcutThatGoesAwayFreesItsKeyForTheNextOne() throws {
     let f16 = try #require(DictationShortcut(keyCode: UInt32(kVK_F16), modifiers: [], key: "F16"))
     for _ in 0..<20 {
         try GlobalShortcut(id: 8).register(f16)
     }
 }
 
-@Test @MainActor func standaloneFnDeliversPressAndReleaseOnlyWhenAlone() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func standaloneFnDeliversPressAndReleaseOnlyWhenAlone() throws {
     let listener = GlobalShortcut()
     let shortcut = try #require(DictationShortcut(keyCode: UInt32(kVK_Function), modifiers: [], key: "Fn"))
     var transitions: [Bool] = []
@@ -130,7 +133,7 @@ import Testing
     #expect(transitions == [true, false])
 }
 
-@Test @MainActor func fnControlDeliversPressAndReleaseInEitherOrderOnlyWithNothingElseHeld() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func fnControlDeliversPressAndReleaseInEitherOrderOnlyWithNothingElseHeld() throws {
     let listener = GlobalShortcut()
     let shortcut = DictationShortcut.fnControl
     #expect(shortcut.isModifierOnly && shortcut.displayName == "fn ⌃" && shortcut.spokenName == "Fn Control")
@@ -176,7 +179,7 @@ import Testing
     #expect(settings.formatShortcut == .fnControl)
 }
 
-@Test @MainActor func cancelShortcutRefusesTheDictationShortcutAndAModifierAloneThenSavesAKeyAndClears() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func cancelShortcutRefusesTheDictationShortcutAndAModifierAloneThenSavesAKeyAndClears() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -199,7 +202,7 @@ import Testing
     #expect(model.settings.cancelShortcut == nil)
 }
 
-@Test @MainActor func selectedTextShortcutRefusesAModifierAloneAndTheOtherShortcutsThenHoldsAKeyUntilCleared() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func selectedTextShortcutRefusesAModifierAloneAndTheOtherShortcutsThenHoldsAKeyUntilCleared() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -260,7 +263,7 @@ import Testing
     #expect(events.map { $0.getIntegerValueField(.keyboardEventKeycode) } == [0x37, Int64(dvorakV), Int64(dvorakV), 0x37])
 }
 
-@Test func theKeyThatTypesACharacterFollowsTheLayout() {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func theKeyThatTypesACharacterFollowsTheLayout() {
     let dvorak: [CGKeyCode: String] = [CGKeyCode(kVK_ANSI_V): "k", CGKeyCode(kVK_ANSI_Period): "v", CGKeyCode(kVK_ANSI_I): "c"]
     #expect(FocusedAppIntegration.keyCode(typing: "v") { dvorak[$0] } == CGKeyCode(kVK_ANSI_Period))
     #expect(FocusedAppIntegration.keyCode(typing: "c") { dvorak[$0] } == CGKeyCode(kVK_ANSI_I))
@@ -285,7 +288,7 @@ import Testing
     #expect(FocusedAppIntegration.menuTitles(FocusedAppIntegration.sendClipboardKey, in: nil).isEmpty)
 }
 
-@Test @MainActor func sendToClaudeLeavesTheShiftVariantAvailableForTheConfiguredCancelShortcut() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func sendToClaudeLeavesTheShiftVariantAvailableForTheConfiguredCancelShortcut() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let model = AppModel(store: LocalStore(directory: folder), startsServices: false)
@@ -301,7 +304,7 @@ import Testing
     #expect(throws: ShortcutError.self) { try cancel.register(f18) }
 }
 
-@Test @MainActor func aRecorderThatLostTheCaptureLeavesTheShortcutSuspended() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func aRecorderThatLostTheCaptureLeavesTheShortcutSuspended() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let model = AppModel(store: LocalStore(directory: folder), startsServices: false)

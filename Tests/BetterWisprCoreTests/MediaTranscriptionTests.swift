@@ -46,7 +46,7 @@ private func chunks(of url: URL) async throws -> (audio: MediaAudio, chunks: [Me
     #expect(MediaAudio.cut(levels: [Float](repeating: 1, count: 5_960), minimum: 3_000, maximum: 5_950) == 5_949)
 }
 
-@Test func mediaAudioCutsInSilentGapsIntoContiguousChunksThatCoverTheFile() async throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func mediaAudioCutsInSilentGapsIntoContiguousChunksThatCoverTheFile() async throws {
     let url = try await mediaFile(seconds: 130, silent: [40..<41, 85..<86])
     defer { try? FileManager.default.removeItem(at: url) }
     let (audio, chunks) = try await chunks(of: url)
@@ -68,7 +68,7 @@ private func chunks(of url: URL) async throws -> (audio: MediaAudio, chunks: [Me
     #expect(try await audio.next() == nil)
 }
 
-@Test func silentMediaStillYieldsChunksAtTheShortestLength() async throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func silentMediaStillYieldsChunksAtTheShortestLength() async throws {
     let url = try await mediaFile(seconds: 70, silent: [], tone: false)
     defer { try? FileManager.default.removeItem(at: url) }
     let (_, chunks) = try await chunks(of: url)
@@ -79,7 +79,7 @@ private func chunks(of url: URL) async throws -> (audio: MediaAudio, chunks: [Me
     #expect(abs((chunks.last?.duration ?? 0) - 40) < 0.01)
 }
 
-@Test func mediaAudioKeepsAtLeastASecondAfterTheLastCut() async throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func mediaAudioKeepsAtLeastASecondAfterTheLastCut() async throws {
     let url = try await mediaFile(seconds: 59.7, silent: [59.3..<60])
     defer { try? FileManager.default.removeItem(at: url) }
     let (_, chunks) = try await chunks(of: url)
@@ -120,7 +120,7 @@ private final class ScriptedProvider: SpeechProvider {
 }
 
 @MainActor
-@Test func mediaTranscriptionCleansEveryChunkInOrderAndDeletesItsAudio() async throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func mediaTranscriptionCleansEveryChunkInOrderAndDeletesItsAudio() async throws {
     let url = try await mediaFile(seconds: 100, silent: [], tone: false)
     defer { try? FileManager.default.removeItem(at: url) }
     let provider = ScriptedProvider([{ "um so the api is ready" }, { "  " }, { "thanks everyone" }])
@@ -143,7 +143,7 @@ private final class ScriptedProvider: SpeechProvider {
 }
 
 @MainActor
-@Test func mediaTranscriptionFailsOnAFailedChunkOrCancellationAndLeavesNoAudio() async throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func mediaTranscriptionFailsOnAFailedChunkOrCancellationAndLeavesNoAudio() async throws {
     let url = try await mediaFile(seconds: 100, silent: [], tone: false)
     defer { try? FileManager.default.removeItem(at: url) }
     let failing = ScriptedProvider([{ "hello" }, { throw SpeechError.timedOut }, { "never" }])
@@ -161,7 +161,7 @@ private final class ScriptedProvider: SpeechProvider {
 }
 
 @MainActor
-@Test func transcriptionJobBlocksConnectionEditsSavesItsRecordAndCancelsWithoutOne() async throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func transcriptionJobBlocksConnectionEditsSavesItsRecordAndCancelsWithoutOne() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let url = try await mediaFile(seconds: 40, silent: [], tone: false)
@@ -202,7 +202,7 @@ private final class ScriptedProvider: SpeechProvider {
 }
 
 @MainActor
-@Test func transcribedFileReportsSavedOnlyAfterItsTranscriptIsSaved() async throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func transcribedFileReportsSavedOnlyAfterItsTranscriptIsSaved() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let url = try await mediaFile(seconds: 40, silent: [], tone: false)
@@ -240,7 +240,7 @@ private final class ScriptedProvider: SpeechProvider {
 }
 
 @MainActor
-@Test func mediaTranscriptionHintsLearnedWordsWithoutReplacingThemWhenReplacementIsOff() async throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func mediaTranscriptionHintsLearnedWordsWithoutReplacingThemWhenReplacementIsOff() async throws {
     let url = try await mediaFile(seconds: 10, silent: [], tone: false)
     defer { try? FileManager.default.removeItem(at: url) }
     let learned = [VocabularyEntry(phrase: "cloud", replacement: "Claude", learned: true)]

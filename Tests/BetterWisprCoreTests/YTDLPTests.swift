@@ -36,15 +36,12 @@ import Testing
     #expect(!YTDLP.arguments(for: link, into: folder, runtime: nil).contains("--js-runtimes"))
 }
 
-@Test func ytDLPReportsItsProgressAndItsLastError() {
+@Test func ytDLPReportsProgressAndOnlyItsExitStatus() {
     #expect(YTDLP.progress(in: "[youtube] x: Downloading webpage\nbetterwispr-progress 25 100 NA\nbetterwispr-progress 50 NA 200\n") == 0.25)
     #expect(YTDLP.progress(in: "betterwispr-progress 50 NA NA\n") == nil)
-    let errors = "WARNING: [youtube] No supported JavaScript runtime\nERROR: first\nERROR: [youtube] abc: Video unavailable\n"
-    #expect(YTDLP.failure(errors, status: 1, runtime: URL(fileURLWithPath: "/opt/homebrew/bin/deno")) == .download("[youtube] abc: Video unavailable"))
-    #expect(YTDLP.failure(errors, status: 1, runtime: nil).localizedDescription.contains("brew install deno"))
-    #expect(YTDLP.failure("Usage: yt-dlp [OPTIONS] URL\n\nyt-dlp: error: no such option: --js-runtimes\n", status: 2, runtime: nil)
-        .localizedDescription.contains("no such option: --js-runtimes"))
-    #expect(YTDLP.failure("", status: 0, runtime: nil).localizedDescription.contains("found no audio"))
+    #expect(YTDLP.failure(status: 1, runtime: URL(fileURLWithPath: "/bin/node")) == .download("yt-dlp stopped with status 1."))
+    #expect(YTDLP.failure(status: 1, runtime: nil).localizedDescription.contains("brew install deno"))
+    #expect(YTDLP.failure(status: 0, runtime: nil).localizedDescription.contains("found no audio"))
 }
 
 @MainActor
@@ -97,7 +94,8 @@ private func folder(seenBy fake: (executable: URL, seen: URL)) throws -> String 
     let failing = try fakeYTDLP("echo 'ERROR: [youtube] abc: Video unavailable' >&2; exit 1")
     defer { try? FileManager.default.removeItem(at: failing.executable.deletingLastPathComponent()) }
     let error = await #expect(throws: YTDLPError.self) { try await YTDLP.download(link, using: failing.executable) { _, _ in } }
-    #expect(error?.localizedDescription.contains("[youtube] abc: Video unavailable") == true)
+    #expect(error?.localizedDescription.contains("status 1") == true)
+    #expect(error?.localizedDescription.contains("abc") == false)
     #expect(!FileManager.default.fileExists(atPath: try folder(seenBy: failing)))
 
     let hanging = try fakeYTDLP("exec sleep 60")

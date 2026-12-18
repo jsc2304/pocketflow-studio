@@ -4,7 +4,7 @@ import Testing
 @testable import BetterWisprCore
 
 @MainActor
-@Test func automaticPasteRefusesChangedOrLostFocusWithinTheSameApp() {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func automaticPasteRefusesChangedOrLostFocusWithinTheSameApp() {
     let original = AXUIElementCreateApplication(1)
     let other = AXUIElementCreateApplication(2)
     #expect(FocusedAppIntegration.focusMatches(original, current: AXUIElementCreateApplication(1)))
@@ -15,7 +15,7 @@ import Testing
 }
 
 @MainActor
-@Test func successiveDictationsPreserveANewerClipboardCopy() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func successiveDictationsPreserveANewerClipboardCopy() throws {
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
     pasteboard.setString("Before dictation", forType: .string)
@@ -32,7 +32,7 @@ import Testing
 }
 
 @MainActor
-@Test func clipboardSnapshotKeepsRichRepresentationsAndAnEmptyClipboard() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func clipboardSnapshotKeepsRichRepresentationsAndAnEmptyClipboard() throws {
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
     #expect(FocusedAppIntegration.clipboardItems(pasteboard, pending: nil).isEmpty)

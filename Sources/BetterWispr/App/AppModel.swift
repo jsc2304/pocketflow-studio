@@ -1252,7 +1252,7 @@ final class AppModel {
     private func keepAtQuit(_ audio: URL) {
         guard settings.saveHistory else { return }
         do { try failedDictationStore.keep(audio) } catch {
-            Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "FailedDictations").error("Couldn’t keep a dictation at quit: \(error.localizedDescription, privacy: .public)")
+            Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "FailedDictations").error("Couldn’t keep a dictation at quit.")
         }
     }
 
@@ -1275,7 +1275,7 @@ final class AppModel {
         do {
             recording.keptURL = try failedDictationStore.keep(recording.audio.url)
         } catch {
-            Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "FailedDictations").error("Couldn’t keep a failed dictation: \(error.localizedDescription, privacy: .public)")
+            Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "FailedDictations").error("Couldn’t keep a failed dictation.")
         }
         failedDictations = failedDictationStore.list()
     }
@@ -1433,7 +1433,7 @@ final class AppModel {
                   let clip = try? WarmUpClip.url() else { return }
             let started = ContinuousClock.now
             let finished = (try? await provider.transcribe(audioURL: clip, language: nil, vocabulary: [])) != nil
-            Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "DictationTiming").notice("Warm-up \(finished ? "completed" : "stopped", privacy: .public): model=\(model.id, privacy: .public) elapsed=\(String(describing: started.duration(to: .now)), privacy: .public)")
+            Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "DictationTiming").notice("Warm-up \(finished ? "completed" : "stopped", privacy: .public): elapsed=\(String(describing: started.duration(to: .now)), privacy: .public)")
         }
     }
 
@@ -2103,7 +2103,7 @@ final class AppModel {
             failure.message += L10n.tr(" Your earlier dictation was pasted but not sent.")
             continuesIn = nil
         }
-        Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "Dictation").error("Dictation failed: \(failure.title, privacy: .public) \(failure.message, privacy: .public)")
+        Logger(subsystem: "io.github.jsc2304.pocketflow-studio", category: "Dictation").error("Dictation failed.")
         statusMessage = failure.message
         present(.failed(failure), for: 6)
         playFeedback(.attention)

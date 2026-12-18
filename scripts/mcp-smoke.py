@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -96,4 +97,17 @@ with tempfile.TemporaryDirectory() as root:
     assert not failed and found.startswith("Matches 1-1 of 1"), found
     assert on[6]["error"]["code"] == -32601
     assert before == {p.name: p.read_bytes() for p in meetings.iterdir()}, "meeting files changed"
+    with tempfile.TemporaryDirectory() as restored_root:
+        restored_home = Path(restored_root)
+        restored_support = restored_home / support.relative_to(home)
+        restored_support.mkdir(parents=True)
+        shutil.copy2(support / "workspace.json", restored_support)
+        lookup = call(4, "get_meeting", {"id": MEETING_ID})
+        missing, failed = text(exchange(restored_home, [lookup])[4])
+        assert failed and missing.startswith(f"No saved meeting has id {MEETING_ID}."), missing
+
+        restored_meetings = restored_support / "Meetings"
+        shutil.copytree(meetings, restored_meetings, dirs_exist_ok=True)
+        assert text(exchange(restored_home, [lookup])[4]) == (got, False)
+        assert before == {p.name: p.read_bytes() for p in restored_meetings.iterdir()}
     print("PASS")

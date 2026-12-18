@@ -59,6 +59,8 @@ echo "$app"''')
     stub("bin/lipo", '''if [[ -n "${CHECK_WRONG_ARCH:-}" ]]; then echo wrong
 elif [[ "$2" == *x86_64* ]]; then echo x86_64
 else echo arm64; fi''')
+    stub(".build/artifacts/sparkle/Sparkle/bin/generate_keys",
+         '[[ "$*" == "--account pocketflow-studio -p" ]] && echo test')
     stub(".build/artifacts/sparkle/Sparkle/bin/sign_update",
          '''echo "sign-update $*" >> "$CHECK_LOG"
 [[ "$3" != *"${CHECK_SIGN_FAIL_ARCH:-none}"* ]] || exit 1
@@ -81,6 +83,10 @@ echo 'sparkle:edSignature="test-signature" length="7"' ''')
     (root / "release").mkdir()
     dmg = root / "release/BetterWispr.dmg"
     dmg.write_text("previous release")
+    mismatch = run("make", "-s", "ship", SPARKLE_PUBLIC_KEY="different")
+    assert mismatch.returncode != 0 and "no pocketflow-studio Sparkle key matching" in mismatch.stderr
+    assert not calls() and dmg.read_text() == "previous release"
+
     for error, recovery in (
         ("Error: No Keychain password item found for profile: pocketflow-studio-notary", "make setup-notary"),
         ("Error: HTTP status code: 401. Invalid credentials.", "make setup-notary"),

@@ -23,7 +23,9 @@ catalog:
 
 # Prisma and Chevrotain pin older versions of these dependencies exactly.
 overrides:
-  "@prisma/dev>@hono/node-server": 1.19.18
+  "@prisma/dev>@hono/node-server": 2.1.6
   "@prisma/dev>hono": 4.13.23
   "@prisma/dev>valibot": 1.4.2
   "lodash@4.17.21": 4.18.1
+  "semver@6.3.1": 6.3.2
+  "semver@7.8.5": 7.8.6

@@ -1,8 +1,24 @@
 # PocketFlow Studio
 
-Local dictation and meeting notes for macOS, based on [BetterWispr](https://github.com/opennookorg/betterwispr). Hold **⌥ Space**, speak, and release to type in the active app. Notes started during a recognized call can finish automatically when the call app releases its audio.
+Dictate into the active Mac app and take meeting notes locally.
 
-PocketFlow for iOS is the companion app. A shared dictation history across iPhone and Mac is planned.
+PocketFlow Studio is an independent fork of [BetterWispr](https://github.com/opennookorg/betterwispr). Hold **⌥ Space**, speak and release to type. For calls, the notetaker can stop when the call app releases its audio.
+
+- Compare local recognizers using the same recording.
+- Search dictation history or export meeting notes.
+- Use Cohere Transcribe 2 with language detection on macOS 15 or later.
+
+With Xcode, Swift 6.2 or newer and macOS 14 or newer, build from source:
+
+```sh
+git clone https://github.com/jsc2304/pocketflow-studio.git
+cd pocketflow-studio
+./scripts/run.sh
+```
+
+![Studio showing a fictional recent dictation](docs/assets/studio-home.png)
+
+All screenshots use fictional data. [Apache-2.0 license](LICENSE) · [Questions and bugs](https://github.com/jsc2304/pocketflow-studio/issues)
 
 ## Features
 
@@ -58,11 +74,16 @@ Requires macOS 14 or later. Apple Silicon recommended.
 
 If paste can't safely reach the app, the text is copied to your clipboard instead.
 
+## Updating
+
+For source builds, update your checkout and rebuild. The Studio public update feed is pending. A catalog check only retrieves announcements. Use **Check for Updates…** for signed app updates once the app feed is available.
+
 ## Privacy
 
 - Settings, vocabulary and history are stored locally in `~/Library/Application Support/PocketFlow Studio/` (not encrypted). History can be turned off.
 - Meeting notes and transcripts are one file per meeting in `Meetings/` and `Transcriptions/`. PocketFlow Studio does not sync them itself; to have them on several Macs, sync those two folders with a tool you control, such as Syncthing. New and changed meetings appear without a restart. A sync conflict copy is reported and left untouched.
 - Built-in models use the network only when you download one. PocketFlow Studio never falls back to a cloud provider on its own.
+- Meeting notes, cleanup and Ask use the selected model. The built-in Qwen model runs on the Mac. Choosing an external API, Claude Code or Codex can send meeting text, context and questions to that provider. Ollama runs through a local service whose configuration determines processing. Third-party account charges may apply.
 - API keys are stored in the macOS Keychain. An external speech connection receives audio. External cleanup, meeting notes and Ask providers receive the selected text or meeting context needed for that request.
 - When you turn on Connected apps, local MCP clients running under your macOS account can read saved meetings. A connected client controls how it uses the returned text.
 - Codex subscription transcription uses an unofficial ChatGPT endpoint. See [setup](docs/codex-subscription.md).

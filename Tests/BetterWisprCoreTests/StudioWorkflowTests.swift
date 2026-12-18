@@ -73,3 +73,36 @@ import Testing
     model.phase = .recording
     #expect(model.latestCopyableText == nil)
 }
+
+@MainActor @Test func handsFreeDoesNotTakeOverAHeldRecording() {
+    let model = AppModel(store: LocalStore(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), startsServices: false)
+    model.settings.handsFreeTriggers = [.mouse(button: 4)]
+    model.isHeldSession = true
+    for phase in [RecordingPhase.preparing, .recording, .transcribing] {
+        model.phase = phase
+        let owner = model.activeTrigger
+        model.triggerPressed(.mouse(button: 4))
+        #expect(model.activeTrigger == owner)
+        #expect(model.phase == phase)
+    }
+}
+
+@Test func modifierChordsStayOutOfLegacySettings() throws {
+    let chord = try #require(DictationShortcut(keyCode: 55, modifiers: .shift, key: "Left Command"))
+    var settings = AppSettings()
+    settings.pushToTalkTriggers = [.keyboard(chord)]
+    settings.syncLegacyShortcut()
+    let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+    #expect(saved.shortcut == .optionSpace)
+    #expect(saved.primaryShortcut == chord)
+}
+
+@Test func historyClearReportsUnreadableRecordingFolder() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let store = FailedDictationStore(directory: url)
+    #expect(try store.clearVerified() == 0)
+    try Data("fixture".utf8).write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    #expect(throws: (any Error).self) { try store.clearVerified() }
+    #expect(FileManager.default.fileExists(atPath: url.path))
+}

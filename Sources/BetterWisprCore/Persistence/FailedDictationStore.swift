@@ -64,6 +64,23 @@ public struct FailedDictationStore: Sendable {
         try? FileManager.default.removeItem(at: url)
     }
 
+    /// A manual clear must report unreadable directories and incomplete removals.
+    public func clearVerified() throws -> Int {
+        let manager = FileManager.default
+        func recordings() throws -> [URL] {
+            do {
+                let folder = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard folder.isDirectory == true, folder.isSymbolicLink != true else { throw CocoaError(.fileReadUnknown) }
+                let files = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)
+                return try files.filter { try $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true }
+            } catch CocoaError.fileReadNoSuchFile { return [] }
+        }
+        let urls = try recordings()
+        for url in urls { try manager.removeItem(at: url) }
+        guard try recordings().isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        return urls.count
+    }
+
     /// Deletes every kept recording, and nothing else in or outside the folder.
     public func removeAll() {
         for item in list() { remove(item.url) }

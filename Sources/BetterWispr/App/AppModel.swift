@@ -168,6 +168,10 @@ final class AppModel {
     var selectedPage: AppPage = .overview
     var phase: RecordingPhase = .idle {
         didSet {
+            if !phase.holdsMicrophone {
+                shortcutPressedAt = nil
+                functionPressStarted = nil
+            }
             cardDismissal?.cancel()
             cardDeadline = nil
             if phase.isBusy != oldValue.isBusy {
@@ -414,6 +418,10 @@ final class AppModel {
     func triggerPressed(_ trigger: DictationTrigger, formatting: Bool = false) {
         if trigger.isFunctionTap { functionPressed() }
         else if settings.handsFreeTriggers.contains(trigger) {
+            guard !phase.isBusy else {
+                if phase == .recording && !isHeldSession { finishRecording() }
+                return
+            }
             activeTrigger = formatting ? nil : trigger
             toggleRecording(formatting: formatting)
         }
@@ -464,6 +472,7 @@ final class AppModel {
 
     /// The function key went down: it may hold push to talk, or begin the double-tap trigger.
     private func functionPressed() {
+        guard !isHeldSession || !phase.holdsMicrophone else { return }
         if settings.handsFreeTriggers.contains(where: \.isFunctionTap) {
             toggleRecording()
             return
@@ -650,8 +659,12 @@ final class AppModel {
         }
         let all = settings.pushToTalkTriggers + settings.handsFreeTriggers
         let reserved = [settings.cancelShortcut, settings.selectedTextShortcut, settings.formatShortcut].compactMap { $0 }
+        var chords = Set<ShortcutModifiers>()
         for (index, trigger) in all.enumerated() {
             if case .keyboard(let shortcut) = trigger {
+                if shortcut.isPlainChord && !chords.insert(shortcut.plainChordModifiers).inserted {
+                    throw ShortcutError.alreadyAssignedTrigger(trigger)
+                }
                 guard !reserved.contains(shortcut) else { throw ShortcutError.alreadyAssigned(shortcut) }
             }
             guard !all[(index + 1)...].contains(trigger) else { throw ShortcutError.alreadyAssignedTrigger(trigger) }
@@ -773,7 +786,7 @@ final class AppModel {
     func changeFormatShortcut(_ shortcut: DictationShortcut) {
         guard !isBusy else { return }
         do {
-            if shortcut.isModifierOnly, shortcut.modifiers.isEmpty { throw ShortcutError.needsKey }
+            if shortcut.isPlainChord || (shortcut.isModifierOnly && shortcut.modifiers.isEmpty) { throw ShortcutError.needsKey }
             if shortcut.keyCode == UInt32(kVK_Escape) { throw ShortcutError.cancelsDictation }
             if settings.dictationKeyboardShortcuts.contains(shortcut) || shortcut == settings.cancelShortcut || shortcut == settings.selectedTextShortcut { throw ShortcutError.alreadyAssigned(shortcut) }
             try formatShortcut.register(shortcut)
@@ -2011,15 +2024,21 @@ final class AppModel {
             try persist()
         } catch {
             history = previous
-            ToastWindow.shared.show(Toast(failure: L10n.tr("Couldn’t clean up history"), error))
+            if startsServices { ToastWindow.shared.show(Toast(failure: L10n.tr("Couldn’t clean up history"), error)) }
             return
         }
-        failedDictationStore.removeAll()
-        failedDictations = failedDictationStore.list()
-        let count = previous.count
-        ToastWindow.shared.show(Toast(title: L10n.tr("History cleaned"),
-                                      message: count == 1 ? L10n.tr("1 dictation was removed from this Mac.") : L10n.tr("%ld dictations were removed from this Mac.", count),
-                                      systemImage: "trash"))
+        failedRecording = nil
+        cancelledRecording = nil
+        defer { failedDictations = failedDictationStore.list() }
+        do {
+            let removed = try failedDictationStore.clearVerified()
+            statusMessage = "Removed \(previous.count) saved dictations and \(removed) failed recordings."
+        } catch {
+            statusMessage = "Saved text cleared. Some failed recordings may remain. Check History and try again."
+        }
+        if startsServices {
+            ToastWindow.shared.show(Toast(title: L10n.tr("History"), message: statusMessage, systemImage: "trash"))
+        }
     }
 
     func updateTranscript(_ transcript: Transcript, text: String) {

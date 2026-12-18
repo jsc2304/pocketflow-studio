@@ -588,7 +588,6 @@ private struct ShortcutRecorder: View {
     let kind: Kind
     @State private var monitor: Any?
     @State private var held: ShortcutModifiers = []
-    @State private var gesture: ShortcutModifiers = []
     @State private var modifierCandidate: DictationShortcut?
     @State private var feedback: String?
     @State private var recorderID = UUID()
@@ -686,7 +685,6 @@ private struct ShortcutRecorder: View {
 
     private func start() {
         held = []
-        gesture = []
         modifierCandidate = nil
         feedback = nil
         model.beginKeyCapture(recorderID)
@@ -721,7 +719,6 @@ private struct ShortcutRecorder: View {
             return modifiersChanged(to: modifiers, keyCode: Int(event.keyCode))
         }
         modifierCandidate = nil
-        gesture = []
         if Int(event.keyCode) == kVK_Escape, modifiers.isEmpty { return stop() }
         let key = KeyCapture.keyNames[Int(event.keyCode)] ?? event.characters(byApplyingModifiers: [])?.uppercased() ?? ""
         guard let shortcut = DictationShortcut(keyCode: UInt32(event.keyCode), modifiers: modifiers, key: key) else {
@@ -741,14 +738,6 @@ private struct ShortcutRecorder: View {
             return stop()
         }
         modifierCandidate = nil
-        if held.isEmpty { gesture = modifiers } else { gesture.formUnion(modifiers) }
-        if modifiers.isEmpty, gesture.rawValue.nonzeroBitCount >= 2, gesture.isDisjoint(with: .function),
-           let own = DictationShortcut.modifier(for: UInt32(keyCode)), gesture.contains(own),
-           let key = KeyCapture.keyNames[keyCode],
-           let chord = DictationShortcut(keyCode: UInt32(keyCode), modifiers: gesture.subtracting(own), key: key) {
-            change(chord)
-            return stop()
-        }
         if held.isEmpty, !modifiers.isEmpty {
             feedback = nil
             if modifiers == DictationShortcut.modifier(for: UInt32(keyCode)), let key = KeyCapture.keyNames[keyCode] {

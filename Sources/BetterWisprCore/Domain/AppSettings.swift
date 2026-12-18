@@ -275,7 +275,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Refreshes the legacy single-shortcut fields from the trigger lists, so older app versions still read this
     /// workspace: a hands-free-only setup reads as toggle, everything else as hold.
     public mutating func syncLegacyShortcut() {
-        shortcut = primaryShortcut
+        shortcut = dictationKeyboardShortcuts.first { !$0.isPlainChord } ?? .optionSpace
         dictationMode = pushToTalkTriggers.isEmpty && !handsFreeTriggers.isEmpty ? .toggle : (dictationMode == .holdOnly ? .holdOnly : .hold)
     }
 
@@ -399,9 +399,11 @@ public struct AppSettings: Codable, Equatable, Sendable {
             pushToTalkTriggers = [.keyboard(shortcut)]
         }
         handsFreeTriggers = try container.decodeIfPresent([DictationTrigger].self, forKey: .handsFreeTriggers) ?? handsFreeTriggers
+        if shortcut.isPlainChord { syncLegacyShortcut() }
         cancelShortcut = try container.decodeIfPresent(DictationShortcut.self, forKey: .cancelShortcut)
         selectedTextShortcut = try container.decodeIfPresent(DictationShortcut.self, forKey: .selectedTextShortcut)
         formatShortcut = try container.decodeIfPresent(DictationShortcut.self, forKey: .formatShortcut) ?? .fnControl
+        if formatShortcut.isPlainChord { formatShortcut = .fnControl }
         microphone = try container.decodeIfPresent(AudioInputDevice.self, forKey: .microphone)
         dismissedSpeakerDetectionOffer = try container.decodeIfPresent(Bool.self, forKey: .dismissedSpeakerDetectionOffer) ?? false
         separateRoomVoices = try container.decodeIfPresent(Bool.self, forKey: .separateRoomVoices) ?? false

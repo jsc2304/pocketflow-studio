@@ -15,20 +15,30 @@ public enum Ollama {
         return names
     }
 
-    static func send(_ path: String, _ body: [String: Any]? = nil, timeout: TimeInterval) async throws -> Data {
+    static func localSession(configuration: URLSessionConfiguration) -> URLSession {
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        configuration.connectionProxyDictionary = [:]
+        return URLSession(configuration: configuration, delegate: SpeechAPIRedirectGuard(), delegateQueue: nil)
+    }
+
+    static func send(_ path: String, _ body: [String: Any]? = nil, timeout: TimeInterval,
+                     configuration: URLSessionConfiguration = .ephemeral) async throws -> Data {
+        let session = localSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: api.appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         if let body {
             request.httpMethod = "POST"
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(for: request) }
+        do { (data, response) = try await session.data(for: request) }
         catch let error as URLError where error.code == .cannotConnectToHost {
             throw MeetingNotesError.unavailable(L10n.tr("Ollama isn’t running. Open Ollama and try again, or choose Apple Intelligence in Notetaker settings."))
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
-            let reason = (try? JSONDecoder().decode(Failure.self, from: data))?.error ?? HTTPURLResponse.localizedString(forStatusCode: status)
+            let reason = "HTTP \(status)"
             throw MeetingNotesError.unavailable(L10n.tr("Ollama couldn’t write notes. %@", String(reason)))
         }
         return data
@@ -49,7 +59,6 @@ public enum Ollama {
 
     struct Show: Decodable { let capabilities: [String] }
     struct Chat: Decodable { struct Message: Decodable { let content: String }; let message: Message }
-    struct Failure: Decodable { let error: String }
 }
 
 struct OllamaNotesModel: NotesLanguageModel {

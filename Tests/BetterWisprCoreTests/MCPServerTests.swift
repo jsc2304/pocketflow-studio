@@ -50,8 +50,43 @@ private func continuation(in text: String) -> Int? {
     #expect((result["capabilities"] as? [String: Any])?.keys.sorted() == ["tools"])
     #expect((result["serverInfo"] as? [String: Any])?["name"] as? String == "betterwispr")
 
-    let future = try #require(workspace.send(#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}"#)["result"] as? [String: Any])
+    let future = try #require(workspace.send(#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2099-01-01","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}"#)["result"] as? [String: Any])
     #expect(future["protocolVersion"] as? String == "2025-11-25")
+}
+
+@Test func idsAndInitializeParamsFollowTheProtocol() throws {
+    let workspace = Workspace()
+    for id in ["null", "true", "1.5", "[]", "{}"] {
+        let reply = try workspace.send(#"{"jsonrpc":"2.0","id":\#(id),"method":"ping"}"#)
+        #expect(reply["id"] is NSNull)
+        #expect((reply["error"] as? [String: Any])?["code"] as? Int == -32600)
+    }
+    let integer = try workspace.send(#"{"jsonrpc":"2.0","id":-3,"method":"ping"}"#)
+    #expect(integer["id"] as? Int == -3 && integer["result"] != nil)
+    let large = try workspace.send(#"{"jsonrpc":"2.0","id":18446744073709551615,"method":"ping"}"#)
+    #expect(large["id"] as? UInt64 == UInt64.max && large["result"] != nil)
+    let missingParams = try workspace.send(#"{"jsonrpc":"2.0","id":0,"method":"initialize"}"#)
+    #expect((missingParams["error"] as? [String: Any])?["code"] as? Int == -32602)
+    #expect(workspace.server.reply(to: #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
+
+    let valid: [String: Any] = ["protocolVersion": "2025-11-25", "capabilities": [:],
+                                "clientInfo": ["name": "fixture", "version": "1"]]
+    for key in valid.keys {
+        var missing = valid
+        missing.removeValue(forKey: key)
+        var wrong = valid
+        wrong[key] = false
+        for invalid in [missing, wrong] {
+            let request: [String: Any] = ["jsonrpc": "2.0", "id": "test", "method": "initialize", "params": invalid]
+            let reply = try workspace.send(String(decoding: JSONSerialization.data(withJSONObject: request), as: UTF8.self))
+            #expect(reply["id"] as? String == "test")
+            #expect((reply["error"] as? [String: Any])?["code"] as? Int == -32602)
+        }
+    }
+    for client in [#"{"version":"1"}"#, #"{"name":"fixture"}"#, #"{"name":"fixture","version":1}"#] {
+        let reply = try workspace.send(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":\#(client)}}"#)
+        #expect((reply["error"] as? [String: Any])?["code"] as? Int == -32602)
+    }
 }
 
 @Test func notificationsGetNoReplyAndPingAnswersEmpty() throws {
@@ -130,6 +165,37 @@ private func continuation(in text: String) -> Int? {
     #expect(!text.contains("More meetings remain"))
 }
 
+@Test func omittedOptionalToolArgumentsUseDefaultsAndExplicitNullFails() throws {
+    let workspace = Workspace()
+    defer { try? FileManager.default.removeItem(at: workspace.root) }
+    try workspace.connectedApps(true)
+    let record = try meeting("Fixture", at: "2026-10-14T09:00:00Z", notes: "Synthetic note")
+    try workspace.meetings.save(record)
+    let tools: [(name: String, required: [String: Any], optional: [String])] = [
+        ("list_meetings", [:], ["offset", "from", "to"]),
+        ("search_meetings", ["query": "Synthetic"], ["offset", "from", "to"]),
+        ("get_meeting", ["id": record.id.uuidString], ["offset"])
+    ]
+    for tool in tools {
+        let omitted = try workspace.call(tool.name, tool.required)
+        #expect(!omitted.isError && omitted.text.contains("Fixture"))
+        var explicit = tool.required
+        explicit["offset"] = 0
+        if tool.optional.contains("from") {
+            explicit["from"] = "2026-10-13"
+            explicit["to"] = "2026-10-15"
+        }
+        let valid = try workspace.call(tool.name, explicit)
+        #expect(!valid.isError && valid.text == omitted.text)
+        for key in tool.optional {
+            var invalid = tool.required
+            invalid[key] = NSNull()
+            let reply = try workspace.call(tool.name, invalid)
+            #expect(reply.isError && reply.text.hasPrefix("\(key) must be"))
+        }
+    }
+}
+
 @Test func dateFiltersTakeDateTimesOrWholeLocalDays() throws {
     let workspace = Workspace()
     defer { try? FileManager.default.removeItem(at: workspace.root) }
@@ -163,6 +229,7 @@ private func continuation(in text: String) -> Int? {
     #expect(last.contains("title: Sync 0\n"))
     #expect(continuation(in: last) == nil)
     #expect(try workspace.call("list_meetings", ["offset": -1]).isError)
+    #expect(try workspace.call("list_meetings", ["offset": true]).isError)
 }
 
 @Test func getMeetingReturnsSummaryNotesAndTranscriptWithSpeakersAndTimestamps() throws {
@@ -284,8 +351,38 @@ private func continuation(in text: String) -> Int? {
     #expect((malformed["error"] as? [String: Any])?["code"] as? Int == -32700)
     #expect(try code("[1,2]") == -32600)
     #expect(try code(#"{"id":4,"method":"ping"}"#) == -32600)
+    let invalidID = try workspace.send(#"{"jsonrpc":"2.0","id":{},"method":"ping"}"#)
+    #expect(invalidID["id"] is NSNull)
+    #expect(try code(#"{"jsonrpc":"2.0","id":1,"method":"ping","params":[]}"#) == -32602)
     let unknown = try workspace.send(#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
     #expect(unknown["id"] as? Int == 3)
     #expect((unknown["error"] as? [String: Any])?["code"] as? Int == -32601)
     #expect(try code(#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"delete_meeting"}}"#) == -32602)
+}
+
+@Test func boundedInputAcceptsTheLimitAndRecoversAtTheNextFrame() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let input = directory.appending(path: "requests")
+    let output = directory.appending(path: "responses")
+    let ping = #"{"jsonrpc":"2.0","id":7,"method":"ping"}"#
+    let limit = MCPServer.maximumRequestBytes
+    let atLimit = String(repeating: " ", count: limit - ping.utf8.count) + ping
+    var requests = Data((atLimit + "\n" + atLimit + " \n").utf8)
+    requests.append(contentsOf: [0xff, 10])
+    requests.append(Data(ping.utf8)) // EOF also terminates the last request.
+    try requests.write(to: input)
+    try Data().write(to: output)
+    let reader = try FileHandle(forReadingFrom: input)
+    let writer = try FileHandle(forWritingTo: output)
+    defer { try? reader.close(); try? writer.close() }
+    Workspace().server.serve(input: reader, output: writer)
+    let lines = try String(contentsOf: output, encoding: .utf8).split(separator: "\n")
+    let replies = try lines.map { try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any]) }
+    try #require(replies.count == 4)
+    #expect(replies[0]["id"] as? Int == 7)
+    #expect((replies[1]["error"] as? [String: Any])?["code"] as? Int == -32600)
+    #expect((replies[2]["error"] as? [String: Any])?["code"] as? Int == -32700)
+    #expect(replies[3]["id"] as? Int == 7)
 }

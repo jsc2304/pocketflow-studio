@@ -7,7 +7,7 @@ allowBuilds:
   msgpackr-extract: true
   workerd: true
 catalog:
-  zod: ^4.5.4
+  zod: ^4.6.7
   typescript: ^6.0.3
   "@types/node": ^26.4.1
   varlock: 1.18.0
@@ -20,3 +20,10 @@ catalog:
   "@types/react": ^19.2.18
   "@types/react-dom": ^19.2.7
   tailwindcss: ^4.3.3
+
+# Prisma and Chevrotain pin older versions of these dependencies exactly.
+overrides:
+  "@prisma/dev>@hono/node-server": 1.19.18
+  "@prisma/dev>hono": 4.13.23
+  "@prisma/dev>valibot": 1.4.2
+  "lodash@4.17.21": 4.18.1

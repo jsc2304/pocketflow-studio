@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import BetterWisprCore
+@testable import BetterWispr
 
 private func meeting(_ title: String, at seconds: TimeInterval) -> Meeting {
     Meeting(title: title, createdAt: Date(timeIntervalSince1970: seconds), duration: 60, notes: "", segments: [], modelName: "test", language: "en")
@@ -57,4 +58,44 @@ private func temporaryStore() -> MeetingStore {
     #expect(changes == 1)
     #expect(store.load().meetings.count == 1)
     _ = watcher
+}
+
+@Test func invalidDurationsPreserveThePreviousMeetingAndAnyImportedFile() throws {
+    let store = temporaryStore()
+    defer { try? FileManager.default.removeItem(at: store.directory.deletingLastPathComponent()) }
+    var record = meeting("Synthetic meeting", at: 100)
+    try store.save(record)
+    let url = store.directory.appending(path: "\(record.id.uuidString).json")
+    let previous = try Data(contentsOf: url)
+    record.duration = -1
+    #expect(throws: CocoaError.self) { try store.save(record) }
+    #expect(try Data(contentsOf: url) == previous)
+
+    struct Imported: Encodable { let version = 1; let meeting: Meeting }
+    let imported = try JSONEncoder().encode(Imported(meeting: record))
+    try imported.write(to: url)
+    let loaded = store.load()
+    #expect(loaded.meetings.isEmpty)
+    #expect(loaded.unreadable.map { $0.resolvingSymlinksInPath() } == [url.resolvingSymlinksInPath()])
+    #expect(try Data(contentsOf: url) == imported)
+}
+
+@MainActor @Test func restoredMeetingsAndMediaTranscriptsReopenInTheirOwnViews() throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? files.removeItem(at: root) }
+    let source = root.appending(path: "source")
+    let backup = root.appending(path: "backup")
+    let restored = root.appending(path: "restored")
+    let note = meeting("Synthetic meeting", at: 100)
+    let media = meeting("Synthetic file transcript", at: 200)
+    try MeetingStore(directory: source.appending(path: "Meetings")).save(note)
+    try MeetingStore(directory: source.appending(path: "Transcriptions")).save(media)
+    try files.copyItem(at: source, to: backup)
+    try files.copyItem(at: backup, to: restored)
+
+    let meetingView = MeetingModel(store: MeetingStore(directory: restored.appending(path: "Meetings")))
+    let mediaView = TranscriptionModel(store: MeetingStore(directory: restored.appending(path: "Transcriptions")))
+    #expect(meetingView.meetings == [note])
+    #expect(mediaView.transcripts == [media])
 }

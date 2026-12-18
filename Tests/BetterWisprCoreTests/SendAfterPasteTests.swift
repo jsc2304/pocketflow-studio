@@ -45,7 +45,7 @@ import Testing
     #expect(await SendAfterPaste.keystroke(for: .current, settings: settings) == nil)
 }
 
-@Test @MainActor func onlyARuleSendsWithoutARecordedField() {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func onlyARuleSendsWithoutARecordedField() {
     let field = AXUIElementCreateApplication(1)
     let other = AXUIElementCreateApplication(2)
     #expect(!FocusedAppIntegration.sendFocusMatches(nil, current: field, requiringRecorded: true))

@@ -2,25 +2,35 @@
 
 Thanks for helping out. Bug reports, fixes and focused features are all welcome.
 
+## Before sharing changes
+
+Run `python3 scripts/check-publication.py staged` before committing and
+`python3 scripts/check-publication.py history` before pushing. Both require
+Gitleaks. Review the diff, screenshots and history for private material that
+a pattern scan cannot identify. Use synthetic recordings and examples.
+See [security reporting](SECURITY.md) for private disclosure.
+
 ## Setup
 
 You need macOS 14+, a Swift 6.2+ toolchain and Xcode or the Command Line Tools.
-The first build downloads Swift package dependencies, so it needs internet.
+Prepare the public Swift dependencies and binary artifacts over HTTPS once for the current `Package.resolved`.
 
 ```sh
 git clone https://github.com/jsc2304/pocketflow-studio.git
 cd pocketflow-studio
-make dev
+make prepare-test-cache
+make test
 ```
 
-`make dev` builds, runs every check and launches `.build/debug/PocketFlow Studio.app`.
+After preparation, `make dev` runs the isolated checks, builds and launches `.build/debug/PocketFlow Studio.app`.
 Always launch through `make run` or `./scripts/run.sh` so macOS attaches
 microphone and Accessibility permissions to the app bundle.
 
 | Command | What it does |
 | --- | --- |
 | `make run` | Build and launch the debug app |
-| `make test` | `swift test` plus the evaluator checks |
+| `make prepare-test-cache` | Resolve the exact tracked pins and fetch their binary artifacts |
+| `make test` | Isolated Swift suite, localization, evaluator and stubbed release checks |
 | `make lint` | Show compiler warnings |
 | `make offline-test MODEL=parakeet-v3` | Transcribe with networking denied |
 | `make help` | List every target |
@@ -51,13 +61,32 @@ kinds of app Dictate and format recognizes. Add `--notes-model builtin` to use
 the built-in cleanup model instead of Apple Intelligence. Run
 `swift run BetterWisprCLI --help` for every option.
 
+Repeat `make prepare-test-cache` after a pin change. It runs SwiftPM resolution
+with a disposable home and credential helpers disabled. CFNetwork can write its temporary download files during preparation. SwiftPM verifies binary artifacts against checksums in the pinned manifests. To keep the cache
+outside `.build`, pass the same `TEST_BUILD_DIR=/path/to/prepared-build`
+to both Make targets. If preparation is interrupted and rejects a partial cache on retry, choose a new empty directory for `TEST_BUILD_DIR`. Run preparation and testing again with that same directory. The test target reads the prepared directory. It copies the native source, pinned checkouts, repositories and binary
+artifacts into a disposable directory. An incomplete cache fails offline.
+The Swift build, tests and Python checks all run under the same macOS sandbox
+with an empty starting environment, a disposable home and no network, Keychain
+or desktop-service access. Before compiling, a subprocess must fail to read a
+same-user synthetic file outside the fixture. The runner uses SwiftPM's native
+builder. Xcode's SwiftBuild linker was denied under this profile. Swift 6.4
+marks the native builder deprecated. Revalidate offline building before moving
+to a toolchain that removes it.
+
+Tests that register system shortcuts, use desktop services, check the backup
+exclusion flag or decode files with AVAssetReader require a dedicated macOS
+integration session and explicit `POCKETFLOW_MACOS_INTEGRATION_TESTS=1`.
+The isolated runner clears this flag and the existing live provider and paste
+flags. A passing isolated run covers only its enabled fixtures.
+
 ## Checks
 
 `make test` runs all of these except the speaker check. Run the ones that match your change on their own while you work:
 
 | Command | When |
 | --- | --- |
-| `swift build` and `swift test --no-parallel` | Any Swift change |
+| `make test` | Any Swift change |
 | `python3 scripts/localization.py check` | Any change to interface text or `.strings` files |
 | `python3 Tests/evaluate_check.py` | Evaluation or transcript normalization |
 | `python3 Tests/live_speakers_check.py` | Meeting speaker labels |

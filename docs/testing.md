@@ -1348,13 +1348,15 @@ speakers.
 
 ## Automated checks
 
+From the repository root, prepare the pinned dependencies and run the offline suite:
+
 ```sh
-swift build
-swift test
-python3 Tests/evaluate_check.py
-python3 Tests/release_check.py
-./scripts/build-app.sh
+make prepare-test-cache
+make test
 ```
+
+The test target builds and runs the tests inside the process sandbox. See
+[the contribution guide](../CONTRIBUTING.md) for cache preparation and recovery.
 
 Inspect failures and preserve exact commands/results. Swift tests cover only the
 behaviors asserted in `Tests/BetterWisprCoreTests/`; the Python check covers

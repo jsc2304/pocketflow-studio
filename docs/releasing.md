@@ -35,9 +35,9 @@ right-click → Open. Updates installed by Sparkle afterwards are verified by th
 
 ## Publish
 
-A GitHub release is a release under the guardrails: run `~/projects/guardrails/bin/check gate .` first; it must
-pass for the PRD's state. Then tag `v<VERSION>`, attach both DMGs and `appcast.xml` from `release/`, use the
-`CHANGELOG.md` section as notes, and mark the release as latest. Test both asset URLs anonymously.
+A GitHub release is a release under the guardrails: run `~/projects/agent-config/product-standards/bin/check gate` first; it must
+pass for the PRD's state. Then tag `v<VERSION>`, attach both DMGs, `models.signed.json` and `appcast.xml` from `release/`, use the
+`CHANGELOG.md` section as notes, and mark the release as latest. Test each asset URL anonymously. Keep the signed appcast and installer URLs available when changing the latest release.
 
 ## Verify an update
 

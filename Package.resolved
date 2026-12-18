@@ -1,5 +1,5 @@
 {
-  "originHash" : "ba74a55cc6192a4069a8349c0a5f939047c0698208ddce797fd22704c69c4fd7",
+  "originHash" : "a7b01717132cbc10cf8712ad79e42c07835af42d7d80dd77a18e22998ff2ffc6",
   "pins" : [
     {
       "identity" : "argmax-oss-swift",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/mattt/llama.swift",
       "state" : {
-        "revision" : "716419d4d7aa542fce301e809cde7234c68ddbc6",
-        "version" : "2.10549.0"
+        "revision" : "9861a4eff0d3f492f878139312c1fbc2fc68678b",
+        "version" : "3.2.0"
       }
     },
     {
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sparkle-project/Sparkle",
       "state" : {
-        "revision" : "eef1a539a373c1f1a320624b1130fc5de7b2e100",
-        "version" : "2.10.0"
+        "revision" : "bef2743ccad93e1c04e70c44cd80252d90d2637f",
+        "version" : "2.11.0"
       }
     },
     {

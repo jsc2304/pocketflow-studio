@@ -188,3 +188,9 @@ To build one architecture locally, use `./scripts/build-app.sh release arm64`
 or `./scripts/build-app.sh release x86_64`. Bundles are kept in their respective
 SwiftPM architecture directories. With no architecture argument, local build
 and run commands continue to use the host architecture.
+
+The offline suite isolates operating system services. To check the native audio encoder and keyboard gestures in a dedicated macOS session, run:
+
+```sh
+POCKETFLOW_MACOS_INTEGRATION_TESTS=1 swift test --no-parallel --filter 'speechAPICompressesUploadsToAACWithoutLosingAudio|chordPressesOnceAssembled|chordTappedBefore|chordKeptQuiet|theTapKeepsFunctionKey|everyRegisteredTrigger|StudioWorkflowTests'
+```

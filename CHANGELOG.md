@@ -7,6 +7,10 @@ PocketFlow Studio is based on BetterWispr. Earlier entries describe the upstream
 ## [Unreleased]
 
 ### Added
+- Open Settings with ⌘, and the shortcut guide with ⌘/. Search Settings, configure multiple triggers and switch local models with ⇧⌘M.
+- Compare installed models on the same file. Cohere Transcribe 2 Nano and Transcribe 2 can detect the spoken language. Signed model announcements are optional.
+- Translate a saved dictation locally with Apple Intelligence, remove a final period by preference and clear saved dictations with confirmation.
+- Dictations stop after a configurable limit. Stalled input gets a recovery attempt before Studio offers a retry.
 - PocketFlow Studio for macOS. A recognized call can finish its recording after twelve seconds without input or output from the call app. Choose Keep recording in the meeting note to continue.
 
 ### Changed

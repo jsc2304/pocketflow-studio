@@ -64,7 +64,7 @@ let macOSIntegrationTestsEnabled = ProcessInfo.processInfo.environment["POCKETFL
     #expect(DictationShortcut.optionSpace.isPlainChord == false)
 }
 
-@Test @MainActor func chordPressesOnceAssembledAndReleasesWhenAMemberLifts() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func chordPressesOnceAssembledAndReleasesWhenAMemberLifts() throws {
     let listener = GlobalShortcut()
     listener.chordPressDelay = 0
     let shortcut = try #require(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: .command, key: "Left Shift"))
@@ -114,7 +114,7 @@ let macOSIntegrationTestsEnabled = ProcessInfo.processInfo.environment["POCKETFL
     listener.unregister()
 }
 
-@Test @MainActor func chordTappedBeforeItsPressDelayDeliversPressAndReleaseTogether() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func chordTappedBeforeItsPressDelayDeliversPressAndReleaseTogether() throws {
     let listener = GlobalShortcut()
     listener.chordPressDelay = 0.5
     let shortcut = try #require(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: .command, key: "Left Shift"))
@@ -141,7 +141,7 @@ let macOSIntegrationTestsEnabled = ProcessInfo.processInfo.environment["POCKETFL
     listener.unregister()
 }
 
-@Test @MainActor func chordKeptQuietWhenARegularKeyTurnsItIntoAnotherShortcutsPrefix() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func chordKeptQuietWhenARegularKeyTurnsItIntoAnotherShortcutsPrefix() throws {
     let listener = GlobalShortcut()
     listener.chordPressDelay = 0.5
     let shortcut = try #require(DictationShortcut(keyCode: UInt32(kVK_Shift), modifiers: .command, key: "Left Shift"))

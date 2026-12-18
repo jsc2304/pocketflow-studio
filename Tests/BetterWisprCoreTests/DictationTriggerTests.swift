@@ -35,7 +35,7 @@ import Testing
     #expect(FunctionKeySystemAction.current().interceptsTaps || FunctionKeySystemAction.current() == .doNothing)
 }
 
-@Test @MainActor func theTapKeepsFunctionKeyTransitionsAndMarksAChordPressForPutBack() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func theTapKeepsFunctionKeyTransitionsAndMarksAChordPressForPutBack() throws {
     let tap = FunctionKeyTap()
     func fnEvent(_ down: Bool) -> CGEvent {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Function), keyDown: down)!
@@ -212,12 +212,14 @@ private func decodeLegacySettings(mode: String?) throws -> AppSettings {
     #expect(try store.load().settings.handsFreeTriggers.isEmpty)
 }
 
-@Test @MainActor func everyRegisteredTriggerAnswersPressesAndReleases() throws {
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) @MainActor func everyRegisteredTriggerAnswersPressesAndReleases() throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
     let model = AppModel(store: LocalStore(directory: folder), startsServices: false)
     let f19 = try #require(DictationShortcut(keyCode: 103, modifiers: [], key: "F19"))
     model.applyDictationTriggers(pushToTalk: [.keyboard(f19)], handsFree: [.keyboard(.optionSpace)])
+    model.registerShortcut()
+    defer { model.suspendShortcut() }
     // A trigger whose listener carries no handlers would swallow presses silently.
     for entry in model.pushToTalkShortcuts + model.handsFreeShortcuts {
         #expect(entry.shortcut.onPress != nil && entry.shortcut.onRelease != nil, "unwired trigger \(entry.trigger.displayName)")

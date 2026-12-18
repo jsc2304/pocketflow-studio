@@ -37,11 +37,15 @@ Dictations stop and transcribe after 30 minutes by default. Choose 15, 30, 60 or
 
 In **After you speak**, choose whether to remove the final period. In **History**, right-click a dictation to translate with Apple Intelligence where available. **Clean now** asks before clearing history and failed recordings.
 
+![Studio keyboard settings in dark mode](docs/assets/studio-settings.png)
+
 ## Speech models
 
 Cohere Transcribe 2 Nano and Transcribe 2 support automatic language detection on macOS 15 and later. **Models → Compare Models…** runs two installed local models on one audio file. The side-by-side times include loading. Downloading from Models keeps the current selection until you choose **Use**.
 
 **Check for New Models** reads signed announcements from the latest Studio release on GitHub. **Check weekly** is off by default. When enabled, Studio checks at launch or activation once seven days have elapsed. No audio, transcript or installed-model list accompanies the request. Until the first signed catalog is published, the app shows the built-in list and reports the unavailable feed. New engines require a Studio update.
+
+![Studio local speech models in light mode](docs/assets/studio-models.png)
 
 ## Getting started
 

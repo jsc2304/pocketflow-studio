@@ -50,7 +50,7 @@ struct StudioCommands: Commands {
         }
         CommandGroup(after: .help) {
             Button("Keyboard Shortcuts…") { show(panel: .shortcuts) }
-                .keyboardShortcut("/")
+                .keyboardShortcut("/", modifiers: .command, localization: .custom)
                 .disabled(model.needsOnboarding)
         }
     }

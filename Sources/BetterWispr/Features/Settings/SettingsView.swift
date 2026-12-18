@@ -562,7 +562,9 @@ struct SettingsView: View {
             parts.append(L10n.tr("Hold %@ to speak, release to finish.", String(ListFormatter.localizedString(byJoining: pushToTalk))))
         }
         let handsFree = (model.settings.doubleTapFn ? [L10n.tr("Double-tap fn")] : []) + model.settings.handsFreeTriggers.map(\.displayName)
-        parts.append(L10n.tr("Press %@ to start and stop hands-free.", String(ListFormatter.localizedString(byJoining: handsFree))))
+        if !handsFree.isEmpty {
+            parts.append(L10n.tr("Press %@ to start and stop hands-free.", String(ListFormatter.localizedString(byJoining: handsFree))))
+        }
         return parts.joined(separator: " ")
     }
 

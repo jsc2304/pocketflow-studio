@@ -633,11 +633,11 @@ final class AppModel {
         settings.syncLegacyShortcut()
         do {
             try validateDictationTriggers()
-            registerDictationTriggers()
+            if startsServices { registerDictationTriggers() }
         } catch {
             (settings.pushToTalkTriggers, settings.handsFreeTriggers) = previous
             settings.syncLegacyShortcut()
-            registerDictationTriggers()
+            if startsServices { registerDictationTriggers() }
             if startsServices { ToastWindow.shared.show(Toast(failure: L10n.tr("Couldn’t use the shortcut"), error)) }
             return
         }

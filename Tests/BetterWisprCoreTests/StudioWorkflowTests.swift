@@ -106,3 +106,12 @@ import Testing
     #expect(throws: (any Error).self) { try store.clearVerified() }
     #expect(FileManager.default.fileExists(atPath: url.path))
 }
+
+@MainActor @Test func reversedChordDoesNotRegisterTwice() throws {
+    let model = AppModel(store: LocalStore(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)), startsServices: false)
+    let a = try #require(DictationShortcut(keyCode: 55, modifiers: .shift, key: "Left Command"))
+    let b = try #require(DictationShortcut(keyCode: 56, modifiers: .command, key: "Left Shift"))
+    model.applyDictationTriggers(pushToTalk: [.keyboard(a)], handsFree: [.keyboard(b)])
+    #expect(model.settings.pushToTalkTriggers == [.keyboard(.optionSpace)])
+    #expect(model.settings.handsFreeTriggers.isEmpty)
+}

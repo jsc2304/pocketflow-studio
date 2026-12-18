@@ -1,6 +1,6 @@
 # Working on PocketFlow Studio
 
-See [docs/PRD.md](docs/PRD.md) for product scope and release criteria (guardrails version 12).
+See [docs/PRD.md](docs/PRD.md) for product scope and release criteria (guardrails version 14).
 
 Native macOS 14+ dictation app; Swift 6.2+, SwiftUI/AppKit, Swift Package Manager.
 `BetterWispr` owns app composition, feature views and design components.

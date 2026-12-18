@@ -250,7 +250,15 @@ private final class SpeechEndpointStub: URLProtocol, @unchecked Sendable {
     #expect(chunks.reduce(0) { $0 + ($1.count - 44) / 2 } == 1_500 * 16_000)
 }
 
-@Test func speechAPICompressesUploadsToAACWithoutLosingAudio() throws {
+@Test func speechAPIWAVFallbackPreservesEverySample() {
+    let source = [Float](repeating: 0.125, count: 16000)
+    let decoded = SpeechAudio.samples(fromWAV: SpeechAudio.wav(source))
+    #expect(decoded.count == source.count)
+    #expect(decoded.allSatisfy { abs($0 - 0.125) < 0.0001 })
+}
+
+// AudioToolbox requires macOS codec services denied by the offline suite.
+@Test(.enabled(if: macOSIntegrationTestsEnabled)) func speechAPICompressesUploadsToAACWithoutLosingAudio() throws {
     let samples = (0..<(16_000 * 10)).map { 0.2 * sin(Float($0) * 0.05) }
     let aac = try #require(SpeechAudio.aac(samples))
     let wav = SpeechAudio.wav(samples)

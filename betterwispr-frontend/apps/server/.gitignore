@@ -54,5 +54,5 @@ lerna-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 
-!.env.schema
+.env.schema
 /src/env.ts
